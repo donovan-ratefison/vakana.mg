@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 import {
   loadCollections,
   createCollectionAndAssignThread,
@@ -41,6 +42,7 @@ export default function BatchCollectionPicker({
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
   const keyboardInset = useKeyboardInset();
 
   const [collections, setCollections] = useState([]);
@@ -79,6 +81,7 @@ export default function BatchCollectionPicker({
       <Pressable
         style={[
           styles.backdrop,
+          dialog.backdrop,
           keyboardInset > 0 && { paddingBottom: keyboardInset },
         ]}
         onPress={onClose}
@@ -86,13 +89,14 @@ export default function BatchCollectionPicker({
         <Pressable
           style={[
             styles.sheet,
+            dialog.sheet,
             keyboardInset === 0 && {
               paddingBottom: Math.max(16, insets.bottom + 8),
             },
           ]}
           onPress={() => {}}
         >
-          <View style={styles.handle} />
+          <View style={[styles.handle, dialog.handle]} />
           <Text style={styles.heading}>Add to collection</Text>
           <Text style={styles.subheading} numberOfLines={1}>
             {threadCount} thread{threadCount === 1 ? '' : 's'} selected

@@ -12,6 +12,7 @@ import BeadView from './BeadView';
 import { readBead } from '../beads/types';
 import { isPrivate, MASKED_TITLE } from '../utils/privacy';
 import { useTheme } from '../theme';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // The inbound half of the mention primitive: the read-only "Mentioned by"
@@ -36,6 +37,7 @@ export default function MentionedByDrawer({
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
 
   return (
     <Modal
@@ -44,15 +46,16 @@ export default function MentionedByDrawer({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <Pressable style={styles.backdrop} onPress={onClose}>
+      <Pressable style={[styles.backdrop, dialog.backdrop]} onPress={onClose}>
         <Pressable
           style={[
             styles.sheet,
+            dialog.sheet,
             { paddingBottom: Math.max(16, insets.bottom + 8) },
           ]}
           onPress={() => {}}
         >
-          <View style={styles.handle} />
+          <View style={[styles.handle, dialog.handle]} />
           <Text style={styles.heading}>Mentioned by</Text>
 
           <ScrollView

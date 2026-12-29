@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { getDb } from '../database/db';
 import { useKeyboardInset } from '../hooks/useKeyboardHeight';
 import { useTheme } from '../theme';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Lightweight create-or-rename collection sheet. If `initial` is null, runs
@@ -29,6 +30,7 @@ export default function CollectionFormSheet({
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
   const keyboardInset = useKeyboardInset();
 
   const [name, setName] = useState('');
@@ -68,17 +70,18 @@ export default function CollectionFormSheet({
       onRequestClose={onClose}
     >
       <Pressable
-        style={[styles.backdrop, keyboardInset > 0 && { paddingBottom: keyboardInset }]}
+        style={[styles.backdrop, dialog.backdrop, keyboardInset > 0 && { paddingBottom: keyboardInset }]}
         onPress={onClose}
       >
         <Pressable
           style={[
             styles.sheet,
+            dialog.sheet,
             keyboardInset === 0 && { paddingBottom: Math.max(24, insets.bottom + 8) },
           ]}
           onPress={() => {}}
         >
-            <View style={styles.handle} />
+            <View style={[styles.handle, dialog.handle]} />
             <Text style={styles.heading}>
               {isRename ? 'Rename collection' : 'New collection'}
             </Text>

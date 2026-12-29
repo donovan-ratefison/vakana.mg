@@ -17,6 +17,7 @@ import { isPrivate, MASKED_TITLE } from '../utils/privacy';
 import { getDb } from '../database/db';
 import { formatTimeLabel } from '../utils/dateString';
 import { useTheme } from '../theme';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardInset } from '../hooks/useKeyboardHeight';
 
@@ -64,6 +65,7 @@ export default function PeekSheet({
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
   const keyboardInset = useKeyboardInset();
 
   const [query, setQuery] = useState('');
@@ -181,15 +183,16 @@ export default function PeekSheet({
       <Pressable
         style={[
           styles.backdrop,
+          dialog.backdrop,
           keyboardInset > 0 && { paddingBottom: keyboardInset },
         ]}
         onPress={onClose}
       >
         <Pressable
-          style={[styles.sheet, { paddingBottom: Math.max(16, insets.bottom + 8) }]}
+          style={[styles.sheet, dialog.sheet, { paddingBottom: Math.max(16, insets.bottom + 8) }]}
           onPress={() => {}}
         >
-          <View style={styles.handle} />
+          <View style={[styles.handle, dialog.handle]} />
 
           {selected ? (
             // ---- Detail layer: read-only body of the tapped note ----

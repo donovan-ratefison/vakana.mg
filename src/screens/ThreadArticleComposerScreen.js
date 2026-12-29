@@ -129,7 +129,7 @@ export default function ThreadArticleComposerScreen({ navigation, route }) {
       savingRef.current = false;
       if (queuedRef.current) {
         queuedRef.current = false;
-        persist();
+        persistRef.current(); // the latest text
       }
     }
   }, [

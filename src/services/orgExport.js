@@ -18,6 +18,7 @@ import {
 } from '../beads/types';
 import { isPrivate, MASKED_TITLE } from '../utils/privacy';
 import { renderBeadSvg, renderChainSvg } from '../beads/svg';
+import { artLabel, isArtShape } from '../beads/art';
 import appConfig from '../../app.json';
 
 // ---------------------------------------------------------------------------
@@ -278,7 +279,8 @@ export function markdownToOrg(md, headingBaseLevel = 1) {
 // 3: resolved comment → org DONE keyword + :VAKANA_RESOLVED_AT: property
 //    (first TODO-state keyword the format emits; open comments stay
 //    keyword-free so they never flood org-agenda as tasks).
-export const ORG_EXPORT_SCHEMA = 3; // #+VAKANA_SCHEMA (spec §4)
+// 4: a collected bead has :BEAD_NAME:, and its :BEAD_SHAPE: is 'vk:<id>'.
+export const ORG_EXPORT_SCHEMA = 4; // #+VAKANA_SCHEMA (spec §4)
 
 export const DEFAULT_ORG_OPTIONS = Object.freeze({
   includePrivate: true, // spec §8
@@ -590,6 +592,8 @@ function emitBead(bead, level, thread, options) {
   if (!bead.orphan) out.push(`:VAKANA_ENTRY_ID: ${bead.entryId}`);
   if (bead.beadId != null) out.push(`:VAKANA_POSITION: ${bead.position}`);
   out.push(`:BEAD_SHAPE: ${sh}`);
+  // Only for a collected bead: its shape is an id, not a geometry.
+  if (isArtShape(sh)) out.push(`:BEAD_NAME: ${oneLine(artLabel(sh))}`);
   out.push(`:BEAD_PATTERN: ${bead.snapshot.pattern || 'solid'}`);
   out.push(`:BEAD_MOOD: ${mo}`);
   out.push(`:BEAD_MOOD_LABEL: ${moodInfo.label}`);
@@ -861,6 +865,14 @@ function buildReadmeOrg(data, opts) {
   Object.entries(SHAPE_GEOMETRY).forEach(([shape, name]) =>
     L.push(`- ~${shape}~: ${name}`)
   );
+  const collected = [
+    ...new Set(data.beads.map((b) => b.snapshot.shape).filter(isArtShape)),
+  ];
+  if (collected.length) {
+    L.push('** Collected beads');
+    L.push('A ~vk:~ shape is a bead of the Collection. ~BEAD_NAME~ gives its name.');
+    collected.forEach((shape) => L.push(`- ~${shape}~: ${oneLine(artLabel(shape))}`));
+  }
   L.push('** Moods');
   MOODS.forEach((m) => L.push(`- ~${m.key}~: ${m.label} (${m.color})`));
   L.push('** Patterns');

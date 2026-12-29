@@ -11,6 +11,7 @@ import {
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
+import { useHistorySheetLayout } from '../hooks/useSheetLayout';
 
 // S15 phase 2, the vundo homage: the session's edit-history tree drawn as
 // a walkable chain in a half-height sheet. The graph shows *structure only*
@@ -193,6 +194,7 @@ export default function EditHistorySheet({
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const dialog = useHistorySheetLayout();
   const [previewId, setPreviewId] = useState(null);
 
   // One layout per open. The tree cannot change while the sheet is up:
@@ -246,12 +248,12 @@ export default function EditHistorySheet({
       onRequestClose={onClose}
     >
       {/* No dim on the backdrop: the buffer above IS the preview. */}
-      <Pressable style={styles.backdrop} onPress={onClose}>
+      <Pressable style={[styles.backdrop, dialog.backdrop]} onPress={onClose}>
         <Pressable
-          style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}
+          style={[styles.sheet, dialog.sheet, { paddingBottom: insets.bottom + 12 }]}
           onPress={() => {}}
         >
-          <View style={styles.handle} />
+          <View style={[styles.handle, dialog.handle]} />
           <View style={styles.headRow}>
             <Text style={styles.heading}>History</Text>
             <Text style={styles.headHint}>

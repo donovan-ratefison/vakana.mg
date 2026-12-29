@@ -133,6 +133,8 @@ Implementation details:
   `src/components/PinKeypad.js`, not from the OS keyboard.
   - `KEY_ROWS` contains 1–9, then blank / 0 / backspace.
   - There is no `TextInput` on this screen.
+  - On web, a `keydown` listener on the window accepts the digits and
+    Backspace, only while the keypad is mounted and enabled.
   - Each key is a `Pressable` that calls `onDigit` or `onBackspace`. Each key is
     circular and has a pressed tint with `scale: 0.94`, `hapticTap`, and its
     own `accessibilityLabel`. The backspace key has no circle.
@@ -337,6 +339,7 @@ There are five screens in one `createStackNavigator`:
 | `Home` | `HomeScreen` | List/calendar/threads view, drag-FAB, and reminder banner. Renders its own header. |
 | `EntryEditor` | `EntryEditorScreen` | Entry editor with auto-save. Renders its own header. |
 | `Day` | `DayScreen` | Threads anchored to that date (the destination of the ribbon), one-shot reminders on that date (acked reminders included, struck and restorable), all entries on that date, and a FAB for that day. Renders its own header. |
+| `Collection` | `CollectionScreen` | The beads imported from `.vakana` files, by lot: import, search, details of a bead, and removal of a lot. Opened from the ⋮ menu. |
 | `ThreadComposer` | `ThreadComposerScreen` | Create or edit a thread (name, anchor, ordered chain). |
 | `ThreadDetail` | `ThreadDetailScreen` | Read a thread, go to its source entries, edit or delete the thread. |
 
@@ -345,6 +348,62 @@ and draws its own header. The app does not use the React Navigation header.
 The reason is visual. The screens overlap their headers with content that must
 flow below the notch insets. Each in-screen header sets its own
 `paddingTop: 60` (or 40 in the editor).
+
+## Wide layout (tablet and desktop)
+
+`src/hooks/useLayout.js` gives the layout from the window width. The pure
+function is `layoutFor`.
+
+| Kind | Width | Menu | List | Detail pane |
+|---|---|---|---|---|
+| `phone` | < 700 | bottom navigation | full window | covers the list |
+| `tablet` | 700 to 1099 | 76 px | the rest | covers the list, not the menu |
+| `desktop` | ≥ 1100 | 220 px | 420 px | at the right of the list |
+
+- **Home draws the menu and the list.** `HomeScreen` renders
+  `components/SideMenu.js` in place of the bottom navigation and the FAB. On a
+  desktop with no open detail, it also draws the empty state of the pane.
+- **The other screens stay cards of the same stack.** In a wide layout,
+  `AppNavigator` gives them `presentation: 'transparentModal'` and a
+  `marginLeft` equal to `paneLeft`. Only options change with the width. Thus a
+  resize keeps the open screen and its unsaved text.
+- **Home stays in use beside the card.** Three rules make this possible:
+  1. `src/navigation/CardA11yWrapper.js` replaces the library file of the same
+     name (`metro.config.js`, and `moduleNameMapper` for Jest). The library
+     sets `aria-hidden` on each screen that is not focused, and no option stops
+     it. A test fails if a new version of the library moves that file.
+  2. `detachInactiveScreens` is false on Android and iOS. A native screen of
+     `react-native-screens` takes the touches of the full window, also beside
+     the pane. A plain view lets them through.
+  3. `detachPreviousScreen` is false at all widths. The stack computes the
+     attached screens only when the number of routes changes, thus not after a
+     resize.
+- **`ScreenFrame.js` is around each screen** (`screenLayout`). It gives the
+  reading width (760 px, not for the Collection), it hides the screens that
+  another card covers, and it removes the 60 px of the status bar on web.
+- **Home opens a detail with `openDetail`.** In a wide layout this is
+  `replaceDetail` (`src/navigation/detail.js`): a `RESET` to Home + the new
+  screen. Details do not pile up when the user goes through the list.
+  `beforeRemove` and the unmount flush run as for Back, so the editor saves
+  first. A detail that opens another screen still uses `navigate` / `push`.
+- **A form with an explicit Save asks first.** `ThreadComposerScreen` stops
+  `RESET`, `POP_TO_TOP` and `POP` in a wide layout while the form has changes.
+- **Refresh without focus.** Home gets no focus event while a detail is open.
+  The editor, the thread screen and the Day screen call `notifySaved`. Home
+  then loads its lists again. It also does so when the top screen changes.
+- **`closeDetail` before a batch change.** Delete, fuse and add-to-thread from
+  the list close the pane and wait for its save. If not, the autosave of the
+  open note could write the old state back.
+- **Sheets.** Each bottom sheet adds the styles of
+  `hooks/useSheetLayout.js`: from 700 px it is a centered dialog, 560 px wide
+  at most, with no handle. A new sheet must do the same. The history sheet of
+  the editor stays at the bottom of its pane, because the text above it is the
+  preview.
+- **Shortcuts** (`hooks/useShortcuts.js`, web, wide layouts): `N`, `/` and
+  Escape. A sheet closes itself on Escape (`Modal` of react-native-web).
+- **Rotation.** Phones stay in portrait. An iPad rotates by default
+  (`supportsTablet`). On Android, `plugins/withTabletRotation.js` removes the
+  portrait lock when the smallest width is 600 dp or more.
 
 ## Focus-driven reload (no global state)
 

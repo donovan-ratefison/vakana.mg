@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import {
+  Platform,
   View,
   Text,
   Pressable,
@@ -18,6 +19,9 @@ import { useTheme } from '../theme';
 // invisible field, so a tester could be left staring at dots with no way to
 // type. Don't reintroduce a hidden input on either screen, and don't fork
 // this grid: one keypad, two callers.
+//
+// On web, the physical keyboard also works while the keypad is mounted and
+// enabled. The listener is on the window, so there is no field to focus.
 //
 // Props:
 //   onDigit(d):     called with '0'–'9' when a digit key is pressed
@@ -49,6 +53,16 @@ export const pinKeySizeForWidth = (width) =>
 export const pinKeypadHeight = (keySize) =>
   keySize * 4 + PIN_KEYPAD_ROW_GAP * 3;
 
+// The keypad key for a keydown event, or null.
+export function pinKeyOf(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return null;
+  if (e.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return null;
+  if (e.key === 'Backspace') return 'back';
+  if (/^[0-9]$/.test(e.key)) return e.key;
+  // The top row of an AZERTY keyboard gives a digit only with Shift.
+  return /^Digit([0-9])$/.exec(e.code)?.[1] ?? null;
+}
+
 export default function PinKeypad({
   onDigit,
   onBackspace,
@@ -66,6 +80,20 @@ export default function PinKeypad({
     if (key === 'back') onBackspace?.();
     else onDigit?.(key);
   };
+
+  const pressRef = useRef(press);
+  pressRef.current = press;
+  useEffect(() => {
+    if (Platform.OS !== 'web' || disabled) return undefined;
+    const onKeyDown = (e) => {
+      const key = pinKeyOf(e);
+      if (key === null) return;
+      e.preventDefault();
+      pressRef.current(key);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [disabled]);
 
   const renderKey = (key) => {
     if (key === null) {

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "expo start",
     "start": "expo start",
+    "go": "VAKANA_EXPO_GO=1 expo start --go",
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
@@ -83,6 +84,9 @@
   "jest": {
     "preset": "jest-expo",
     "globalSetup": "./jest.global-setup.js",
+    "moduleNameMapper": {
+      "^\\./CardA11yWrapper(\\.js)?$": "<rootDir>/src/navigation/CardA11yWrapper.js"
+    },
     "testMatch": [
       "**/__tests__/**/*.test.js"
     ],

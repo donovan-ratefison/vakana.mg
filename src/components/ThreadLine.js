@@ -1,67 +1,35 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View } from 'react-native';
+import Cord from './Cord';
+import { hang } from '../beads/cord';
 
-// A horizontal "thread" segment: a colored bar with subtle diagonal stripes
-// overlaid to suggest twisted fibers. Stripes are absolutely-positioned thin
-// rectangles rotated and tiled across the bar; the parent clips them with
-// overflow:hidden.
+// A piece of the cord, `height` thick, in a box of `width` × `height`. `sag` is
+// the depth of its middle under the box (negative: above): 0 inside a bead,
+// slack(width) between two beads. `vertical`: the piece goes down, and `height`
+// is its length and `width` its thickness.
 //
-// Width can be a number or omitted in favor of `flex`. If flex is used, the
-// actual rendered width is read via onLayout and stripes re-render once known.
-export default function ThreadLine({
-  width,
-  height,
-  flex,
-  color,
-  stripeColor = 'rgba(0,0,0,0.45)',
-  stripeAngle = 55,
-  stripeSpacing = 3.5,
-  style,
-}) {
-  const widthIsNumber = typeof width === 'number' && Number.isFinite(width);
-  const [measured, setMeasured] = useState(widthIsNumber ? width : 0);
-  const renderWidth = widthIsNumber ? width : measured;
-
-  const stripeW = Math.max(1.5, height * 0.5);
-  // +2 covers stripes that bleed past the right edge after rotation.
-  const count =
-    renderWidth > 0 ? Math.ceil(renderWidth / stripeSpacing) + 2 : 0;
+// `flex` can replace `width`: onLayout then gives the real width.
+export default function ThreadLine({ width, height, flex, color, sag = 0, vertical = false, style }) {
+  const [measured, setMeasured] = useState(0);
+  const isNumber = typeof width === 'number' && Number.isFinite(width);
+  const length = isNumber ? width : measured;
+  const points = useMemo(
+    () =>
+      vertical
+        ? [[width / 2, 0], [width / 2, height]]
+        : length > 0
+          ? hang(0, length, height / 2, sag)
+          : null,
+    [vertical, width, height, length, sag]
+  );
 
   return (
     <View
-      onLayout={
-        widthIsNumber
-          ? undefined
-          : (e) => setMeasured(e.nativeEvent.layout.width)
-      }
-      style={[
-        {
-          width,
-          height,
-          flex,
-          backgroundColor: color,
-          overflow: 'hidden',
-          alignSelf: 'center',
-        },
-        style,
-      ]}
+      pointerEvents="none"
+      onLayout={isNumber ? undefined : (e) => setMeasured(e.nativeEvent.layout.width)}
+      style={[{ width, height, flex, alignSelf: 'center' }, style]}
     >
-      {Array.from({ length: count }, (_, i) => (
-        <View
-          key={i}
-          style={{
-            position: 'absolute',
-            // Extend top/bottom so the rotated rectangle still covers the
-            // visible band after tilt.
-            top: -height,
-            bottom: -height,
-            left: i * stripeSpacing - stripeW,
-            width: stripeW,
-            backgroundColor: stripeColor,
-            transform: [{ rotate: `${stripeAngle}deg` }],
-          }}
-        />
-      ))}
+      {points ? <Cord points={points} width={vertical ? width : height} color={color} /> : null}
     </View>
   );
 }

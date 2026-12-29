@@ -14,6 +14,7 @@ import DatePickerField from './DatePickerField';
 import TimePickerField from './TimePickerField';
 import { useKeyboardInset } from '../hooks/useKeyboardHeight';
 import { useTheme } from '../theme';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 import MarkdownText from './MarkdownText';
 import {
   loadComments,
@@ -99,6 +100,7 @@ export default function CommentsDrawer({
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
   const keyboardInset = useKeyboardInset();
 
   const [comments, setComments] = useState([]);
@@ -305,17 +307,18 @@ export default function CommentsDrawer({
       onRequestClose={onClose}
     >
       <Pressable
-        style={[styles.backdrop, keyboardInset > 0 && { paddingBottom: keyboardInset }]}
+        style={[styles.backdrop, dialog.backdrop, keyboardInset > 0 && { paddingBottom: keyboardInset }]}
         onPress={onClose}
       >
         <Pressable
           style={[
             styles.sheet,
+            dialog.sheet,
             keyboardInset === 0 && { paddingBottom: Math.max(12, insets.bottom + 8) },
           ]}
           onPress={() => {}}
         >
-            <View style={styles.handle} />
+            <View style={[styles.handle, dialog.handle]} />
             <Text style={styles.heading}>Comments</Text>
 
             <ScrollView
@@ -615,12 +618,12 @@ export default function CommentsDrawer({
       animationType="fade"
       onRequestClose={closePromoteSheet}
     >
-      <Pressable style={styles.promoteBackdrop} onPress={closePromoteSheet}>
+      <Pressable style={[styles.promoteBackdrop, dialog.backdrop]} onPress={closePromoteSheet}>
         <Pressable
-          style={[styles.promoteSheet, { paddingBottom: Math.max(24, insets.bottom + 8) }]}
+          style={[styles.promoteSheet, dialog.sheet, { paddingBottom: Math.max(24, insets.bottom + 8) }]}
           onPress={() => {}}
         >
-          <View style={styles.handle} />
+          <View style={[styles.handle, dialog.handle]} />
           <Text style={styles.promoteHeading}>Make a bead</Text>
           <Text style={styles.promoteHint}>
             The comment becomes a new entry. The entry has the date of today

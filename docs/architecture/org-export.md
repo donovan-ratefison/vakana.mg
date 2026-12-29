@@ -151,7 +151,7 @@ The `.org` file starts with keywords. Each keyword uses an uppercase
 #+FILETAGS: :vakana:<one tag per collection, slugified>:
 #+STARTUP: showeverything inlineimages
 #+TODO: | DONE                                   ; file-scoped; resolved comments only (§6.5)
-#+VAKANA_SCHEMA: 3
+#+VAKANA_SCHEMA: 4
 #+VAKANA_APP_VERSION: <package.json version at export>
 #+VAKANA_EXPORTED_AT: [<inactive timestamp>]      ; omitted in reproducible mode (§10)
 #+VAKANA_THREAD_ID: <threads.id>
@@ -174,6 +174,8 @@ names or to the structure must increase it. Importers branch on it.
   This is the first TODO-state keyword that the format writes. The same
   version added `:VAKANA_RESOLVED_AT:` and the file-scoped
   `#+TODO: | DONE` declaration (§6.5).
+- **`4`** added `:BEAD_NAME:` for a collected bead. The `:BEAD_SHAPE:` of
+  such a bead is `vk:<id>` (`bead-collection.md`).
 
 With the collection tags, `org-ql` and the agenda can filter a journal
 by collection without the junction table of the app. The membership
@@ -268,6 +270,7 @@ always present unless the block marks it as optional:
 :VAKANA_ENTRY_ID:       <entries.id>            ; omitted if orphan
 :VAKANA_POSITION:       <thread_beads.position>
 :BEAD_SHAPE:            <snapshot_shape>          ; geometry key only, no imposed meaning
+:BEAD_NAME:             <name (variant)>          ; only for a collected bead (vk: shape)
 :BEAD_PATTERN:          <snapshot_pattern>
 :BEAD_MOOD:             <snapshot_mood>
 :BEAD_MOOD_LABEL:       <MOOD_BY_KEY label, e.g. "Ocean">
@@ -849,7 +852,7 @@ the grammar of this document: the same datetree (§5.2), the same
 heading shape (§5.4), the same Markdown→Org transform (§7), and the
 same asset rules (§6.4). It adds one preamble key (`#+VAKANA_ENTRY_ID`)
 and one ID form (`vakana-entry-<id>`). The thread export output does not
-change, so `#+VAKANA_SCHEMA` stays **3**.
+change, so this export did not increase `#+VAKANA_SCHEMA`.
 
 ### Entry point
 
@@ -890,7 +893,7 @@ companion.
 #+FILETAGS: :vakana:
 #+STARTUP: showeverything inlineimages
 #+TODO: | DONE
-#+VAKANA_SCHEMA: 3
+#+VAKANA_SCHEMA: 4
 #+VAKANA_APP_VERSION: <package.json version at export>
 #+VAKANA_EXPORTED_AT: [<inactive timestamp>]
 #+VAKANA_ENTRY_ID: <entries.id>

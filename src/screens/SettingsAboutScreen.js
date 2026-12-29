@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme';
+import { STUDIO_URL, openStudio } from '../utils/studio';
 // Version comes from app.json, the file the release ritual bumps.
 // package.json's version drifted for four releases (0.77.1 → 0.79.0) and
 // this screen displayed the stale value the whole time.
@@ -108,6 +109,22 @@ export default function SettingsAboutScreen({ navigation }) {
               <Text style={styles.rowLabel}>Website</Text>
               <Text style={styles.rowHint} numberOfLines={1}>
                 {APP_WEBSITE}
+              </Text>
+            </View>
+            <Ionicons name="open-outline" size={18} color={colors.textFaint} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.row, styles.rowDivider]}
+            onPress={openStudio}
+            activeOpacity={0.7}
+          >
+            <View style={styles.rowIcon}>
+              <Ionicons name="color-palette-outline" size={20} color={colors.primary} />
+            </View>
+            <View style={styles.rowText}>
+              <Text style={styles.rowLabel}>Vakana Studio</Text>
+              <Text style={styles.rowHint} numberOfLines={1}>
+                {STUDIO_URL}
               </Text>
             </View>
             <Ionicons name="open-outline" size={18} color={colors.textFaint} />

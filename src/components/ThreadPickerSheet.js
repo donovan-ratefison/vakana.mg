@@ -10,6 +10,7 @@ import {
 import ThreadCard, { loadThreadPreview } from './ThreadCard';
 import { getDb } from '../database/db';
 import { useTheme } from '../theme';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function ThreadPickerSheet({
@@ -21,6 +22,7 @@ export default function ThreadPickerSheet({
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
 
   const [threads, setThreads] = useState([]);
   const excludeSet = useMemo(
@@ -57,12 +59,12 @@ export default function ThreadPickerSheet({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <Pressable style={styles.backdrop} onPress={onClose}>
+      <Pressable style={[styles.backdrop, dialog.backdrop]} onPress={onClose}>
         <Pressable
-          style={[styles.sheet, { paddingBottom: insets.bottom }]}
+          style={[styles.sheet, dialog.sheet, { paddingBottom: insets.bottom }]}
           onPress={() => {}}
         >
-          <View style={styles.handle} />
+          <View style={[styles.handle, dialog.handle]} />
           <Text style={styles.heading}>Mention a thread</Text>
           {threads.length === 0 ? (
             <View style={styles.emptyWrap}>

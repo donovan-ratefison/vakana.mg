@@ -16,6 +16,7 @@ import BeadView from './BeadView';
 import { getDb } from '../database/db';
 import { readBead } from '../beads/types';
 import { useTheme } from '../theme';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 import { useKeyboardInset } from '../hooks/useKeyboardHeight';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -49,6 +50,7 @@ export default function BatchThreadPicker({
   // focus and the list is short enough to not push the input above the IME.
   const kb = useKeyboardInset();
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
@@ -165,17 +167,18 @@ export default function BatchThreadPicker({
       onRequestClose={onClose}
     >
       <Pressable
-        style={[styles.backdrop, { paddingBottom: kb }]}
+        style={[styles.backdrop, dialog.backdrop, { paddingBottom: kb }]}
         onPress={onClose}
       >
         <Pressable
           style={[
             styles.sheet,
+            dialog.sheet,
             kb === 0 && { paddingBottom: Math.max(24, insets.bottom + 8) },
           ]}
           onPress={() => {}}
         >
-          <View style={styles.handle} />
+          <View style={[styles.handle, dialog.handle]} />
           <Text style={styles.heading}>{heading}</Text>
           <Text style={styles.hint}>
             The app adds the beads at the end of the chain, in date order.

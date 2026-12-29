@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 import {
   exportArticleMarkdown,
   exportArticleHtml,
@@ -79,6 +80,7 @@ export default function ThreadExportSheet({
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
 
   const [exportFormat, setExportFormat] = useState(null);
   const [exportingKind, setExportingKind] = useState(null);
@@ -220,12 +222,12 @@ export default function ThreadExportSheet({
         animationType="fade"
         onRequestClose={onClose}
       >
-        <Pressable style={styles.sheetBackdrop} onPress={onClose}>
+        <Pressable style={[styles.sheetBackdrop, dialog.backdrop]} onPress={onClose}>
           <Pressable
-            style={[styles.sheet, { paddingBottom: Math.max(24, insets.bottom + 8) }]}
+            style={[styles.sheet, dialog.sheet, { paddingBottom: Math.max(24, insets.bottom + 8) }]}
             onPress={() => {}}
           >
-            <View style={styles.sheetHandle} />
+            <View style={[styles.sheetHandle, dialog.handle]} />
             {exportFormat == null ? (
               <>
                 <Text style={styles.sheetHeading}>Export thread</Text>

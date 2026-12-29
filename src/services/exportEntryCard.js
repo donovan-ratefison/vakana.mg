@@ -14,6 +14,7 @@ import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
+import { drawnShape, isArtShape } from '../beads/art';
 import { getDb } from '../database/db';
 import { PARENT_ENTRY } from './comments';
 import { slugify } from './threadArticles';
@@ -120,6 +121,12 @@ export async function captureAndShareCard(viewRef, entry, withNotes) {
   const date = entry?.date || 'undated';
   const suffix = withNotes ? 'card-notes' : 'card';
   const filename = `${slug}-${date}-${suffix}.png`;
+  // The card waits for its photos, not for the image of a collected bead.
+  // ponytail: a fixed time, use the onLoad of the image if a slow phone gives a card with no bead.
+  if (isArtShape(drawnShape(entry?.bead_shape))) {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+
   const dialogTitle = withNotes ? 'Share card with notes' : 'Share card';
 
   if (Platform.OS === 'web') {

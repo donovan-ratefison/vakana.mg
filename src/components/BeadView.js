@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, Image, StyleSheet } from 'react-native';
 import Svg, {
   Polygon,
   Defs,
@@ -12,6 +12,7 @@ import Svg, {
 } from 'react-native-svg';
 import { MOOD_BY_KEY, ACTION_TYPE_BY_SHAPE, GLASS_GATE } from '../beads/types';
 import { renderBeadSvgNatural, renderCastSvg } from '../beads/svg';
+import { artLabel, drawnShape, getArt, isPendantArt } from '../beads/art';
 import { useTheme } from '../theme';
 
 // Renders a single bead from { shape, pattern, mood, glyph } at a given size.
@@ -40,12 +41,38 @@ import { useTheme } from '../theme';
 // but is flipped 180° from the bead so it reads clockwise (top-to-bottom)
 // rather than anticlockwise. Box shapes only (the rotation never reaches
 // decagon/flower, which the stacked view doesn't turn).
-export default function BeadView({ bead, size = 36, faded = false, marked = false, style, uprightGlyphDeg = 0, glossy, hasComments = false }) {
-  if (!bead) return null;
+// A collected bead (shape 'vk:…', src/beads/art.js) is an image, so a parent
+// rotation needs no counter-angle. With no image in the registry, the bead is
+// drawn as its replacement shape. `cordDrop` (a number): the bead is on a cord,
+// and a pendant goes down until its hole is that much under the middle. The
+// shadow then falls straight down: the knots at the two sides look the same.
+export default function BeadView({ bead: storedBead, size = 36, faded = false, marked = false, style, uprightGlyphDeg = 0, glossy, hasComments = false, cordDrop = null }) {
+  if (!storedBead) return null;
+  const drawn = drawnShape(storedBead.shape);
+  const bead = drawn === storedBead.shape ? storedBead : { ...storedBead, shape: drawn };
   const { shape, pattern, mood, glyph } = bead;
   const moodInfo = MOOD_BY_KEY[mood] || MOOD_BY_KEY.slate;
   const fillColor = moodInfo.color;
   const textColor = moodInfo.text;
+
+  const art = getArt(shape);
+  if (art) {
+    return (
+      <ArtBead
+        uri={art.uri}
+        label={artLabel(shape)}
+        size={size}
+        moodColor={fillColor}
+        cast={glossy != null ? glossy : size >= GLASS_GATE}
+        faded={faded}
+        marked={marked}
+        style={style}
+        hasComments={hasComments}
+        hole={art.hole}
+        cordDrop={cordDrop}
+      />
+    );
+  }
 
   // Size-gated "warm glass" finish: big beads (editor hero, the leading
   // avatar, the thread chain) render the lit gradient + specular highlight via
@@ -68,6 +95,7 @@ export default function BeadView({ bead, size = 36, faded = false, marked = fals
         style={style}
         uprightGlyphDeg={uprightGlyphDeg}
         hasComments={hasComments}
+        onCord={cordDrop != null}
       />
     );
   }
@@ -117,6 +145,48 @@ export default function BeadView({ bead, size = 36, faded = false, marked = fals
       uprightGlyphDeg={uprightGlyphDeg}
       hasComments={hasComments}
     />
+  );
+}
+
+// Image of a collected bead. The cast of the big beads (shadow on light
+// themes, glow in the mood colour on dark themes, as GlassBead) is a tinted
+// copy of the image, thrown to the lower right: it has the exact silhouette.
+function ArtBead({ uri, label, size, moodColor, cast, faded, marked, style, hasComments, hole, cordDrop }) {
+  const { resolved } = useTheme();
+  const dark = resolved === 'dark';
+  const box = { width: size, height: size };
+  const drop = cordDrop != null && isPendantArt({ hole }) ? (0.5 - hole[1]) * size + cordDrop : 0;
+  return (
+    <View style={[styles.container, box, faded && styles.faded, style]}>
+      {marked ? (
+        <View
+          style={[styles.markedHalo, { borderRadius: haloBorderRadius('round', size) }]}
+          pointerEvents="none"
+        />
+      ) : null}
+      {cast ? (
+        <Image
+          source={{ uri }}
+          resizeMode="contain"
+          fadeDuration={0}
+          tintColor={dark ? moodColor : '#2b1d14'}
+          accessible={false}
+          style={[
+            box,
+            styles.artCast,
+            { left: cordDrop == null ? size * 0.05 : 0, top: size * 0.07 + drop, opacity: dark ? 0.3 : 0.15 },
+          ]}
+        />
+      ) : null}
+      <Image
+        source={{ uri }}
+        resizeMode="contain"
+        fadeDuration={0}
+        accessibilityLabel={label}
+        style={[box, { transform: [{ translateY: drop }] }]}
+      />
+      {hasComments ? <CommentDot beadSize={size} /> : null}
+    </View>
   );
 }
 
@@ -226,8 +296,7 @@ function GlassBead({
   marked,
   style,
   uprightGlyphDeg,
-  hasComments,
-}) {
+  hasComments, onCord }) {
   const shape = bead.shape;
   const container = sizeOf(shape, size);
   const xml = useMemo(
@@ -242,7 +311,8 @@ function GlassBead({
   const castColor = resolved === 'dark' ? fillColor : '#2b1d14';
   const castPad = size * 0.4;
   const castXml = useMemo(
-    () => renderCastSvg(bead, { size, color: castColor, pad: castPad }),
+    () => renderCastSvg(bead, {
+        ...(onCord && { dx: 0 }), size, color: castColor, pad: castPad }),
     [bead.shape, bead.mood, size, castColor, castPad]
   );
 
@@ -1039,6 +1109,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   faded: { opacity: 0.4 },
+  artCast: { position: 'absolute' },
   core: {
     justifyContent: 'center',
     alignItems: 'center',

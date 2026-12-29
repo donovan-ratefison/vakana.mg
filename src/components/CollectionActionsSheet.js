@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Long-press affordance for the collection chip strip. Two rows: Rename
@@ -25,6 +26,7 @@ export default function CollectionActionsSheet({
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
 
   return (
     <Modal
@@ -33,12 +35,12 @@ export default function CollectionActionsSheet({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <Pressable style={styles.backdrop} onPress={onClose}>
+      <Pressable style={[styles.backdrop, dialog.backdrop]} onPress={onClose}>
         <Pressable
-          style={[styles.sheet, { paddingBottom: Math.max(24, insets.bottom + 8) }]}
+          style={[styles.sheet, dialog.sheet, { paddingBottom: Math.max(24, insets.bottom + 8) }]}
           onPress={() => {}}
         >
-          <View style={styles.handle} />
+          <View style={[styles.handle, dialog.handle]} />
           <Text style={styles.heading}>Collection</Text>
           <Text style={styles.subheading} numberOfLines={1}>
             {collection?.name || 'Collection'}

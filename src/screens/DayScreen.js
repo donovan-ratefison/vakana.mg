@@ -20,6 +20,7 @@ import {
   restoreReminder,
 } from '../services/reminders';
 import { useTheme } from '../theme';
+import { notifySaved } from '../navigation/detail';
 
 function formatHeading(dateStr) {
   const d = parseDateStr(dateStr);
@@ -107,6 +108,7 @@ export default function DayScreen({ route, navigation }) {
     async (reminder) => {
       await restoreReminder(reminder.id);
       await loadDayReminders();
+      notifySaved({ key: route.key });
     },
     [loadDayReminders]
   );

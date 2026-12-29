@@ -39,6 +39,9 @@ import {
   promoteAutoWeekToMonth,
 } from '../services/autoThread';
 import { useTheme } from '../theme';
+import { notifySaved } from '../navigation/detail';
+import { useLayout } from '../hooks/useLayout';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 import MarkdownText from '../components/MarkdownText';
 import MentionedByDrawer from '../components/MentionedByDrawer';
 import {
@@ -118,6 +121,7 @@ function anchorLabel(thread) {
 
 export default function ThreadDetailScreen({ route, navigation }) {
   const { colors } = useTheme();
+  const { wide } = useLayout();
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const threadId = route.params?.threadId;
@@ -243,6 +247,9 @@ export default function ThreadDetailScreen({ route, navigation }) {
   // readout, or keep editing: the next debounce is the retry).
   const [savingState, setSavingState] = useState('saved');
   const lastSaveFailedRef = useRef(false);
+  // The name and the description that no write holds yet.
+  const pendingFieldsRef = useRef(null);
+  const unmountedRef = useRef(false);
   const savedAnim = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     if (savingState !== 'saved') return;
@@ -375,7 +382,8 @@ export default function ThreadDetailScreen({ route, navigation }) {
     // the same listener as the rest of load(), so adding/removing a
     // mention from an entry elsewhere reflects here on return.
     setMentionedBy(await loadMentioningEntriesForThread(threadId));
-  }, [threadId]);
+    notifySaved({ key: route.key });
+  }, [threadId, route.key]);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener('focus', load);
@@ -418,6 +426,7 @@ export default function ThreadDetailScreen({ route, navigation }) {
     // A failed write stays visible as 'error': more typing must not
     // repaint it as an ordinary pending edit; the debounce is the retry.
     setSavingState(lastSaveFailedRef.current ? 'error' : 'dirty');
+    pendingFieldsRef.current = [name, description];
     const handle = setTimeout(() => {
       persistThreadFields(name, description);
     }, 1000);
@@ -454,6 +463,7 @@ export default function ThreadDetailScreen({ route, navigation }) {
   const persistThreadFields = async (n, d) => {
     if (threadId == null) return;
     const db = getDb();
+    pendingFieldsRef.current = null;
     setSavingState('saving');
     try {
       if (!db) throw new Error('database not ready');
@@ -465,14 +475,43 @@ export default function ThreadDetailScreen({ route, navigation }) {
       );
       lastSaveFailedRef.current = false;
       setSavingState('saved');
+      notifySaved({ key: route.key });
     } catch (err) {
       console.error('Thread save failed:', err?.message || err);
       // Edits are still only in memory: a state of its own, since 'dirty'
       // looks exactly like a pending debounce.
       lastSaveFailedRef.current = true;
+      // Newer text can already wait for the next write.
+      pendingFieldsRef.current ??= [n, d];
       setSavingState('error');
+      if (unmountedRef.current) {
+        // The screen is gone: no readout is left to show it, so ask.
+        Alert.alert(
+          'Thread not saved',
+          'Your latest changes to this thread could not be saved.',
+          [
+            { text: 'Discard', style: 'destructive' },
+            { text: 'Retry', onPress: () => persistThreadFields(n, d) },
+          ]
+        );
+      }
     }
   };
+
+  // The screen can go away, or load() can read the row again, before the
+  // debounce ends: write the pending text first.
+  const flushFieldsRef = useRef(null);
+  flushFieldsRef.current = () => {
+    if (pendingFieldsRef.current) persistThreadFields(...pendingFieldsRef.current);
+  };
+  useEffect(() => navigation.addListener('blur', () => flushFieldsRef.current()), [navigation]);
+  useEffect(
+    () => () => {
+      unmountedRef.current = true;
+      flushFieldsRef.current();
+    },
+    []
+  );
 
   const applyHistorySnapshot = (snap) => {
     if (!snap) return;
@@ -597,6 +636,7 @@ export default function ThreadDetailScreen({ route, navigation }) {
           if (!db) return;
           // Comments (polymorphic, no FK) + the row, in one transaction.
           await deleteThreads([threadId]);
+          pendingFieldsRef.current = null;
           navigation.goBack();
         },
       },
@@ -1172,10 +1212,12 @@ export default function ThreadDetailScreen({ route, navigation }) {
                 // (after a Settings round-trip, for example) and the
                 // consumer effect would re-pin a thread the user has
                 // already dismissed via the pill's ×.
-                navigation.navigate('Home', {
-                  pinThreadId: thread.id,
-                  pinNonce: Date.now(),
-                })
+                navigation.navigate(
+                  'Home',
+                  { pinThreadId: thread.id, pinNonce: Date.now() },
+                  // Wide layout: the list beside the pane, not a second one.
+                  { pop: wide }
+                )
               }
               accessibilityLabel={`${chain.length} ${
                 chain.length === 1 ? 'bead' : 'beads'
@@ -1789,6 +1831,7 @@ function BeadActionSheet({
   const { colors } = useTheme();
   const styles = useMemo(() => makeActionSheetStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
 
   const visible = target != null;
   const idx = useMemo(
@@ -1813,12 +1856,12 @@ function BeadActionSheet({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <Pressable style={styles.backdrop} onPress={onClose}>
+      <Pressable style={[styles.backdrop, dialog.backdrop]} onPress={onClose}>
         <Pressable
-          style={[styles.sheet, { paddingBottom: Math.max(24, insets.bottom + 8) }]}
+          style={[styles.sheet, dialog.sheet, { paddingBottom: Math.max(24, insets.bottom + 8) }]}
           onPress={() => {}}
         >
-          <View style={styles.handle} />
+          <View style={[styles.handle, dialog.handle]} />
           <TouchableOpacity
             style={[styles.row, isFirst && styles.rowDisabled]}
             disabled={isFirst}
@@ -2050,6 +2093,7 @@ function FabChooserSheet({ visible, busy, onClose, onQuickAdd, onPickExisting })
   const { colors } = useTheme();
   const styles = useMemo(() => makeActionSheetStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
   return (
     <Modal
       visible={visible}
@@ -2057,12 +2101,12 @@ function FabChooserSheet({ visible, busy, onClose, onQuickAdd, onPickExisting })
       animationType="fade"
       onRequestClose={onClose}
     >
-      <Pressable style={styles.backdrop} onPress={onClose}>
+      <Pressable style={[styles.backdrop, dialog.backdrop]} onPress={onClose}>
         <Pressable
-          style={[styles.sheet, { paddingBottom: Math.max(24, insets.bottom + 8) }]}
+          style={[styles.sheet, dialog.sheet, { paddingBottom: Math.max(24, insets.bottom + 8) }]}
           onPress={() => {}}
         >
-          <View style={styles.handle} />
+          <View style={[styles.handle, dialog.handle]} />
           <TouchableOpacity
             style={[styles.row, busy && styles.rowDisabled]}
             disabled={busy}
@@ -2156,6 +2200,7 @@ function EntryPreviewDrawer({ entryId, onClose, onOpen }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeDrawerStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
   const [entry, setEntry] = useState(null);
   const [photos, setPhotos] = useState([]);
   const [voiceNotes, setVoiceNotes] = useState([]);
@@ -2209,12 +2254,12 @@ function EntryPreviewDrawer({ entryId, onClose, onOpen }) {
       animationType="fade"
       onRequestClose={onClose}
     >
-      <Pressable style={styles.backdrop} onPress={onClose}>
+      <Pressable style={[styles.backdrop, dialog.backdrop]} onPress={onClose}>
         <Pressable
-          style={[styles.sheet, { paddingBottom: insets.bottom }]}
+          style={[styles.sheet, dialog.sheet, { paddingBottom: insets.bottom }]}
           onPress={() => {}}
         >
-          <View style={styles.handle} />
+          <View style={[styles.handle, dialog.handle]} />
           {entry ? (
             <>
             <ScrollView

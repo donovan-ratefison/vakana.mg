@@ -24,6 +24,10 @@ Read **only the groups you touched**. Then read the two groups at the end, which
 - [ ] The history-sheet preview keeps `save()` frozen through `historyPreviewRef` for the full preview window. Restore and close start the save path themselves. The revert branch never calls `saveRef.current()` after its setters. Pointer: `editor-autosave.md §14`
 - [ ] The history sheet opens through `dismissKeyboardThen`, never through `Keyboard.dismiss()` + `setVisible(true)` in one tick. The freeze is set inside that deferred callback. The unmount cleanup still cancels the pending open and flushes the pre-open snapshot through `save({ override })`. Pointer: `editor-autosave.md §14`
 
+### If you touched navigation, a sheet or the width of a screen
+
+- [ ] The wide layout still works: open from Home with `openDetail`, a new sheet uses `useSheetLayout`, and a write that the list shows calls `notifySaved`. Pointer: `navigation-and-shell.md §Wide layout`
+
 ### If you touched comments (`services/comments.js`)
 
 - [ ] Every comparison of `remind_at` with `datetime('now')` wraps **both** sides in `datetime(...)`. Pointer: `README §Common gotchas`
@@ -32,6 +36,7 @@ Read **only the groups you touched**. Then read the two groups at the end, which
 
 ### If you touched the schema (`db.js`)
 
+- [ ] A change to `metro.config.js`, or a new native module, still starts in Expo Go. Pointer: `overview.md §Expo Go`
 - [ ] A new column on an existing table goes through a `PRAGMA table_info` `ensure*` shim, **not** the main `CREATE TABLE` block. Pointer: `README §Common gotchas`
 - [ ] An index that depends on a shimmed column is **in the shim**, not in the main schema block. Pointer: `README §Common gotchas`
 - [ ] Writes to tables with invariants go through `services/`, not through inline screen SQL. Pointer: `overview.md §Services layer`
@@ -57,6 +62,12 @@ Read **only the groups you touched**. Then read the two groups at the end, which
 - [ ] Beads still render through the **single** `src/beads/svg.js`. There is no second renderer.
 - [ ] The export is still one-way (no transport, no sync). The contract doc (`org-export.md` / `slide-export.md`) agrees with the code.
 - [ ] The PDF photo budget in `buildPhotoBase64Map` is still aggressive (Android Print has a limit of ~2 MB for inline HTML).
+
+### If you touched collected beads (`src/beads/art.js`, `lotFile.js`, `services/beadCollection.js`)
+
+- [ ] A component or an export that draws or names a bead accepts a `vk:` shape, also when its image is missing. Pointer: `bead-collection.md §Rendering`
+- [ ] Every value of a `.vakana` file goes through `parseLot` before SQL, SVG or the screen. Pointer: `bead-collection.md §File`
+- [ ] A new table that stores a bead by value is also in the `SWEEP_SQL` of `beadCollection.js`. If not, the removal of a lot deletes images that are in use. Pointer: `bead-collection.md §Storage`
 
 ### If you touched note import (`services/noteImport.js`, `import_ledger`)
 

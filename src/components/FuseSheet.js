@@ -21,6 +21,7 @@ import {
 } from '../services/entryFusion';
 import { useKeyboardInset } from '../hooks/useKeyboardHeight';
 import { useTheme } from '../theme';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Fully-destructive fusion preview sheet. Caller passes the array of
@@ -40,6 +41,7 @@ export default function FuseSheet({
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
   const keyboardInset = useKeyboardInset();
 
   const [preview, setPreview] = useState(null);
@@ -107,17 +109,18 @@ export default function FuseSheet({
       onRequestClose={onClose}
     >
       <Pressable
-        style={[styles.backdrop, keyboardInset > 0 && { paddingBottom: keyboardInset }]}
+        style={[styles.backdrop, dialog.backdrop, keyboardInset > 0 && { paddingBottom: keyboardInset }]}
         onPress={onClose}
       >
         <Pressable
           style={[
             styles.sheet,
+            dialog.sheet,
             keyboardInset === 0 && { paddingBottom: insets.bottom },
           ]}
           onPress={() => {}}
         >
-          <View style={styles.handle} />
+          <View style={[styles.handle, dialog.handle]} />
           <View style={styles.headerRow}>
             <Text style={styles.heading}>Fuse entries</Text>
             <TouchableOpacity onPress={onClose} hitSlop={8}>

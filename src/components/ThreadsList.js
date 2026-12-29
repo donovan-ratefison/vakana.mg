@@ -48,6 +48,7 @@ import {
   QUIET_DEFAULT_THRESHOLD_DAYS,
 } from '../utils/quietThreads';
 import { useTheme } from '../theme';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 
 const KIND_FILTERS = [
   { key: 'user',   label: 'User'   },
@@ -99,6 +100,9 @@ function isQuietUpdatedAt(updatedAt, thresholdDays) {
 
 export default function ThreadsList({
   onOpenThread,
+  onCompose, // opens the composer with these params
+  openThreadId = null, // the thread in the detail pane
+  searchInputRef,
   navigation,
   inlineComments = false,
   onToggleInlineComments,
@@ -382,9 +386,13 @@ export default function ThreadsList({
   useEffect(() => {
     if (refreshTick === refreshTickRef.current) return;
     refreshTickRef.current = refreshTick;
-    clearPreviewCache();
+    // Read the shown chains again, and keep them drawn until then: the list
+    // also reloads while the user types in the detail pane.
+    const ids = [...previewCacheRef.current.keys()];
+    previewCacheRef.current.clear();
+    ids.forEach(ensurePreview);
     loadThreads();
-  }, [refreshTick, clearPreviewCache, loadThreads]);
+  }, [refreshTick, ensurePreview, loadThreads]);
 
   const handleCollectionCreated = (col) => {
     setCollectionFormVisible(false);
@@ -523,6 +531,7 @@ export default function ThreadsList({
           style={styles.searchIcon}
         />
         <TextInput
+          ref={searchInputRef}
           style={styles.searchInput}
           placeholder="Search name or description…"
           placeholderTextColor={colors.placeholder}
@@ -714,6 +723,7 @@ export default function ThreadsList({
         selectMode ? onSelectToggleThread?.(item.id) : onLongPressThread?.(item)
       }
       onComment={() => setCommentsThread(item)}
+      current={item.id === openThreadId}
       selectMode={selectMode}
       selected={!!selectedIds && selectedIds.has(item.id)}
       onSelectToggle={() => onSelectToggleThread?.(item.id)}
@@ -781,13 +791,13 @@ export default function ThreadsList({
     if (activeCollection) {
       setFabChooserVisible(true);
     } else {
-      navigation?.navigate('ThreadComposer', { threadId: null });
+      onCompose({ threadId: null });
     }
   };
 
   const handleChooseNew = () => {
     setFabChooserVisible(false);
-    navigation?.navigate('ThreadComposer', {
+    onCompose({
       threadId: null,
       prefillCollectionId: activeCollection ? activeCollection.id : null,
     });
@@ -926,6 +936,7 @@ function FabChooserSheet({
   onClose,
 }) {
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
   return (
     <Modal
       visible={visible}
@@ -933,15 +944,16 @@ function FabChooserSheet({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <Pressable style={styles.chooserBackdrop} onPress={onClose}>
+      <Pressable style={[styles.chooserBackdrop, dialog.backdrop]} onPress={onClose}>
         <Pressable
           style={[
             styles.chooserSheet,
+            dialog.sheet,
             { paddingBottom: Math.max(24, insets.bottom + 8) },
           ]}
           onPress={() => {}}
         >
-          <View style={styles.chooserHandle} />
+          <View style={[styles.chooserHandle, dialog.handle]} />
           <Text style={styles.chooserHeading}>Add to collection</Text>
           <Text style={styles.chooserSubheading} numberOfLines={1}>
             {collection?.name || 'Collection'}
@@ -1005,6 +1017,7 @@ function SwipeableThreadRow({
   onComment,
   selectMode = false,
   selected = false,
+  current = false,
   onSelectToggle,
 }) {
   const ref = React.useRef(null);
@@ -1066,6 +1079,7 @@ function SwipeableThreadRow({
     >
       <ThreadCard
         thread={thread}
+        current={current}
         preview={preview}
         onNeedPreview={onNeedPreview}
         onPress={onOpen}

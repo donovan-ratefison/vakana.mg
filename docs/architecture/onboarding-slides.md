@@ -38,7 +38,7 @@ installs.
 ## The slides
 
 0. **Welcome**: "Welcome to" above the splash logo, then "The Malagasy
-   Knowledge Management System, on your phone." The logo contains the
+   Knowledge Management System, on your own device." The logo contains the
    Vakana.mg wordmark. Do not repeat the wordmark in text.
 1. **Take a note**: one entry card.
 2. **Shape its bead**: a glossy hero bead, an example label in quotes, and a
@@ -55,8 +55,14 @@ installs.
    ("My awesome project X"), and the Begin button.
 
 The slides are in a paged `ScrollView` that the user swipes. A tap on a dot
-goes to that slide. Skip (top right) goes to the last slide. On the last
+goes to that slide. The page comes from `onScroll`, because `react-native-web`
+never calls `onMomentumScrollEnd`. Skip (top right) goes to the last slide. On the last
 slide, Skip finishes.
+
+A phone uses its full window. From 700 px of width and 600 px of height, the
+slides, Skip and the dots are in a frame of 440 × 600 in the middle of the
+screen, with a scale of 1.3 maximum. The size is the measured size of the
+screen, not of the window.
 
 ## Visual contract (the maker's blend, do not drift)
 

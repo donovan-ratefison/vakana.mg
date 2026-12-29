@@ -11,7 +11,7 @@ import {
   ActivityIndicator,
   Modal,
   Pressable,
-  Dimensions,
+  useWindowDimensions,
   InteractionManager,
   Keyboard,
 } from 'react-native';
@@ -62,6 +62,8 @@ import {
   PARENT_ENTRY,
 } from '../services/comments';
 import { useTheme } from '../theme';
+import { notifySaved } from '../navigation/detail';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 import MarkdownText from '../components/MarkdownText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { warn } from '../utils/log';
@@ -121,6 +123,7 @@ export default function EntryEditorScreen({ route, navigation }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
   // Edge-to-edge nullifies adjustResize, so KeyboardAvoidingView won't shift
   // the layout on Android. We add paddingBottom to the body ScrollView so
   // the typing line stays reachable when the keyboard is up.
@@ -134,6 +137,7 @@ export default function EntryEditorScreen({ route, navigation }) {
   // Held in a ref so the keyboard-show effect can call the latest closure
   // without itself depending on content/keyboardInset (which would
   // re-fire every keystroke).
+  const { height: windowH } = useWindowDimensions();
   const scrollToCursorRef = useRef(() => {});
   scrollToCursorRef.current = () => {
     const h = prevContentHeightRef.current;
@@ -143,7 +147,6 @@ export default function EntryEditorScreen({ route, navigation }) {
       content.length > 0 ? Math.min(1, sel.start / content.length) : 1;
     // contentInput sits at the top of the body with paddingTop:16.
     const cursorY = 16 + ratio * h;
-    const windowH = Dimensions.get('window').height;
     const visibleH = Math.max(
       120,
       windowH - stickyHeaderHeight - keyboardInset
@@ -169,6 +172,9 @@ export default function EntryEditorScreen({ route, navigation }) {
   const initialPrefillTitle = route.params?.prefillTitle ?? '';
   const initialReminderId = route.params?.reminderId ?? null;
   const initialAutoOpenComments = route.params?.autoOpenComments ?? false;
+  // Bead that the caller already chose (CollectionScreen). Like the prefilled
+  // title, it is not content: a note with only this bead is not saved.
+  const [initialBead] = useState(route.params?.bead ?? null);
   const isEditingInitial = initialEntryId !== null && initialEntryId !== undefined;
 
   // Thread-walk: when opened from a thread chain, ThreadDetail passes the
@@ -208,7 +214,7 @@ export default function EntryEditorScreen({ route, navigation }) {
   const [time, setTime] = useState(null);
   const [photos, setPhotos] = useState([]);
   const [recordings, setRecordings] = useState([]);
-  const [bead, setBead] = useState(null);
+  const [bead, setBead] = useState(initialBead);
   const [highlightTier, setHighlightTier] = useState(0);
   const [isPrivate, setIsPrivate] = useState(false);
   // Focus tracking for the private-mode mask: title is revealed only while
@@ -596,7 +602,7 @@ export default function EntryEditorScreen({ route, navigation }) {
       photos.length > 0 ||
       recordings.length > 0 ||
       linkedThreads.length > 0 ||
-      Boolean(bead);
+      (Boolean(bead) && bead !== initialBead);
 
     if (!hasAnything && entryIdRef.current == null && !force) {
       // Nothing to persist and no row exists: the honest readout is silence.
@@ -702,6 +708,7 @@ export default function EntryEditorScreen({ route, navigation }) {
 
       lastSaveFailedRef.current = false;
       setSavingState('saved');
+      notifySaved({ key: route.key, id });
 
       // If this entry was opened from a reminder banner, acknowledge that
       // reminder the first time the user's content is non-empty. The title
@@ -747,7 +754,8 @@ export default function EntryEditorScreen({ route, navigation }) {
         queuedRef.current = false;
         const override = queuedOverrideRef.current;
         queuedOverrideRef.current = null;
-        save(override ? { override } : undefined);
+        // The latest closure: this one still holds the text it just wrote.
+        saveRef.current(override ? { override } : undefined);
       }
     }
   };
@@ -773,7 +781,7 @@ export default function EntryEditorScreen({ route, navigation }) {
       photos.length > 0 ||
       recordings.length > 0 ||
       linkedThreads.length > 0 ||
-      Boolean(bead);
+      (Boolean(bead) && bead !== initialBead);
     // A failed save stays visible as 'error' until a save succeeds: more
     // typing must not repaint it as an ordinary pending edit. The debounce
     // below is the retry.
@@ -1110,8 +1118,9 @@ export default function EntryEditorScreen({ route, navigation }) {
   const openAddToThread = async () => {
     // The note must exist in the DB before its bead can join a thread.
     // If autosave hasn't fired yet (fresh note), flush now and wait.
+    // `force`: a bead that the caller chose is not content for save().
     if (!entryIdRef.current) {
-      await saveRef.current();
+      await saveRef.current({ force: true });
     }
     if (entryIdRef.current) setAddToThreadVisible(true);
   };
@@ -2045,6 +2054,10 @@ export default function EntryEditorScreen({ route, navigation }) {
           dirtyRef.current = true;
         }}
         onCancel={() => setBeadComposerVisible(false)}
+        onOpenCollection={() => {
+          setBeadComposerVisible(false);
+          navigation.push('Collection');
+        }}
       />
 
       {bead && entryIdRef.current ? (
@@ -2074,14 +2087,14 @@ export default function EntryEditorScreen({ route, navigation }) {
         onRequestClose={() => setBeadMenuVisible(false)}
       >
         <Pressable
-          style={styles.threadsBackdrop}
+          style={[styles.threadsBackdrop, dialog.backdrop]}
           onPress={() => setBeadMenuVisible(false)}
         >
           <Pressable
-            style={[styles.threadsSheet, { paddingBottom: insets.bottom }]}
+            style={[styles.threadsSheet, dialog.sheet, { paddingBottom: insets.bottom }]}
             onPress={() => {}}
           >
-            <View style={styles.threadsHandle} />
+            <View style={[styles.threadsHandle, dialog.handle]} />
             <Text style={styles.threadsHeading}>Bead</Text>
             <View style={styles.threadsList}>
               <TouchableOpacity
@@ -2145,14 +2158,14 @@ export default function EntryEditorScreen({ route, navigation }) {
         onRequestClose={() => setAttachSheetVisible(false)}
       >
         <Pressable
-          style={styles.threadsBackdrop}
+          style={[styles.threadsBackdrop, dialog.backdrop]}
           onPress={() => setAttachSheetVisible(false)}
         >
           <Pressable
-            style={[styles.threadsSheet, { paddingBottom: insets.bottom }]}
+            style={[styles.threadsSheet, dialog.sheet, { paddingBottom: insets.bottom }]}
             onPress={() => {}}
           >
-            <View style={styles.threadsHandle} />
+            <View style={[styles.threadsHandle, dialog.handle]} />
             <Text style={styles.threadsHeading}>Attach</Text>
             <View style={styles.threadsList}>
               <TouchableOpacity
@@ -2239,14 +2252,14 @@ export default function EntryEditorScreen({ route, navigation }) {
         onRequestClose={() => setExportSheetVisible(false)}
       >
         <Pressable
-          style={styles.threadsBackdrop}
+          style={[styles.threadsBackdrop, dialog.backdrop]}
           onPress={() => setExportSheetVisible(false)}
         >
           <Pressable
-            style={[styles.threadsSheet, { paddingBottom: insets.bottom }]}
+            style={[styles.threadsSheet, dialog.sheet, { paddingBottom: insets.bottom }]}
             onPress={() => {}}
           >
-            <View style={styles.threadsHandle} />
+            <View style={[styles.threadsHandle, dialog.handle]} />
             {exportFormat == null ? (
               <>
                 <Text style={styles.threadsHeading}>Export entry</Text>
@@ -2465,14 +2478,14 @@ export default function EntryEditorScreen({ route, navigation }) {
         onRequestClose={() => setCardPhotoPicker(null)}
       >
         <Pressable
-          style={styles.threadsBackdrop}
+          style={[styles.threadsBackdrop, dialog.backdrop]}
           onPress={() => setCardPhotoPicker(null)}
         >
           <Pressable
-            style={[styles.threadsSheet, { paddingBottom: insets.bottom }]}
+            style={[styles.threadsSheet, dialog.sheet, { paddingBottom: insets.bottom }]}
             onPress={() => {}}
           >
-            <View style={styles.threadsHandle} />
+            <View style={[styles.threadsHandle, dialog.handle]} />
             <Text style={styles.threadsHeading}>Pick the main photo</Text>
             <Text style={styles.cardPickerHint}>
               Only one photo fits on the card. The other photos stay in
@@ -2546,7 +2559,10 @@ export default function EntryEditorScreen({ route, navigation }) {
           setCommentsVisible(false);
           refreshCommentCount(entryIdRef.current);
         }}
-        onCommentsChanged={() => refreshCommentCount(entryIdRef.current)}
+        onCommentsChanged={() => {
+          refreshCommentCount(entryIdRef.current);
+          notifySaved({ key: route.key, id: entryIdRef.current });
+        }}
         onPromoteToThreadCompose={({ originEntryId, newEntryId, originTitle }) => {
           setCommentsVisible(false);
           navigation.navigate('ThreadComposer', {
@@ -2564,14 +2580,14 @@ export default function EntryEditorScreen({ route, navigation }) {
         onRequestClose={() => setThreadsSheetVisible(false)}
       >
         <Pressable
-          style={styles.threadsBackdrop}
+          style={[styles.threadsBackdrop, dialog.backdrop]}
           onPress={() => setThreadsSheetVisible(false)}
         >
           <Pressable
-            style={[styles.threadsSheet, { paddingBottom: insets.bottom }]}
+            style={[styles.threadsSheet, dialog.sheet, { paddingBottom: insets.bottom }]}
             onPress={() => {}}
           >
-            <View style={styles.threadsHandle} />
+            <View style={[styles.threadsHandle, dialog.handle]} />
             <Text style={styles.threadsHeading}>In threads</Text>
             <ScrollView contentContainerStyle={styles.threadsList}>
               {threadMemberships.map((t) => (

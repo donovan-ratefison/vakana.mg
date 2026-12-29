@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme';
 import BeadView from './BeadView';
 import BeadChain from './BeadChain';
+import { drawnShape } from '../beads/art';
 import { readBead, GLASS_GATE } from '../beads/types';
 import { loadComments, PARENT_ENTRY } from '../services/comments';
 import { loadThreadsForEntry } from '../services/threadMembership';
@@ -14,6 +15,7 @@ import MarkdownInline from './MarkdownInline';
 
 export default function EntryCard({
   entry,
+  current = false, // open in the detail pane
   onPress,
   onLongPress,
   onBeadLongPress,
@@ -43,7 +45,7 @@ export default function EntryCard({
   // box fits the slot; all other shapes (incl. the narrow dot) stay full size.
   const LEADING_BOX = 40;
   const leadingBeadSize =
-    LEADING_BOX / ({ oval: 1.4, bar: 1.6 }[bead?.shape] || 1);
+    LEADING_BOX / ({ oval: 1.4, bar: 1.6 }[drawnShape(bead?.shape)] || 1);
 
   const formatDate = (dateStr) => {
     const d = new Date(dateStr);
@@ -102,7 +104,8 @@ export default function EntryCard({
 
   return (
     <TouchableOpacity
-      style={styles.card}
+      style={[styles.card, current && styles.current]}
+      accessibilityState={{ selected: current }}
       onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={350}
@@ -378,6 +381,7 @@ const makeStyles = (colors) =>
       borderBottomWidth: 1,
       borderBottomColor: colors.border,
     },
+    current: { backgroundColor: colors.surface },
     cardRow: {
       flexDirection: 'row',
       // Stretch so the leading bead column and the trailing date column both

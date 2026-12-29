@@ -9,6 +9,7 @@ This guide describes each screen and each gesture. Read it from top to bottom th
 2. [✨ First launch: an empty journal, and the optional tutorial](#-first-launch-an-empty-journal-and-the-optional-tutorial)
 3. [🏠 Home screen at a glance](#-home-screen-at-a-glance)
 3. [🔄 Switching between list, calendar, and threads](#-switching-between-list-calendar-and-threads)
+4. [🖥 Large screens and keyboard shortcuts](#-large-screens-and-keyboard-shortcuts)
 4. [✍️ Creating an entry](#️-creating-an-entry)
 5. [🧹 Editing and deleting entries](#-editing-and-deleting-entries)
 6. [🔍 Filtering and searching](#-filtering-and-searching)
@@ -16,21 +17,22 @@ This guide describes each screen and each gesture. Read it from top to bottom th
 8. [📷 Photos](#-photos)
 9. [🎙 Voice notes](#-voice-notes)
 10. [🧿 Beads](#-beads)
-11. [🧵 Threads](#-threads)
-12. [🌀 Auto-threads](#-auto-threads)
-13. [🗂 Collections](#-collections)
-14. [📎 Mentions](#-mentions)
-15. [💬 Comments](#-comments)
-16. [🔔 Comment-reminders](#-comment-reminders)
-17. [⏰ Reminders](#-reminders)
-18. [🔄 Returns: the bell and Wander](#-returns-the-bell-and-wander)
-19. [🎨 Themes & appearance](#-themes--appearance)
-20. [🗄 Vaults](#-vaults)
-21. [📦 Backup & restore](#-backup--restore)
-22. [📤 Sharing & publishing](#-sharing--publishing)
-23. [📥 Importing notes (the capture bridge)](#-importing-notes-the-capture-bridge)
-24. [⚗️ Fuse & thread (cleanup)](#️-fuse--thread-cleanup)
-25. [🔒 Privacy & re-locking](#-privacy--re-locking)
+11. [📿 Collection: beads from Vakana Studio](#-collection-beads-from-vakana-studio)
+12. [🧵 Threads](#-threads)
+13. [🌀 Auto-threads](#-auto-threads)
+14. [🗂 Collections](#-collections)
+15. [📎 Mentions](#-mentions)
+16. [💬 Comments](#-comments)
+17. [🔔 Comment-reminders](#-comment-reminders)
+18. [⏰ Reminders](#-reminders)
+19. [🔄 Returns: the bell and Wander](#-returns-the-bell-and-wander)
+20. [🎨 Themes & appearance](#-themes--appearance)
+21. [🗄 Vaults](#-vaults)
+22. [📦 Backup & restore](#-backup--restore)
+23. [📤 Sharing & publishing](#-sharing--publishing)
+24. [📥 Importing notes (the capture bridge)](#-importing-notes-the-capture-bridge)
+25. [⚗️ Fuse & thread (cleanup)](#️-fuse--thread-cleanup)
+26. [🔒 Privacy & re-locking](#-privacy--re-locking)
 
 ---
 
@@ -51,7 +53,7 @@ After the slides, the app tells you to **create a 4-digit PIN**.
 1. Type 4 digits. The dots fill as you type.
 2. Type the same 4 digits again to confirm. If the digits do not agree, the screen shakes and you start again.
 
-After that, each launch shows the lock screen and asks for the PIN. Type the PIN on the **on-screen keypad**. Vakana.mg does not open the keyboard of your phone on this screen. Use the ⌫ key to correct a digit. If the PIN is wrong, the screen shakes. If the PIN is correct, the app unlocks immediately.
+After that, each launch shows the lock screen and asks for the PIN. Type the PIN on the **on-screen keypad**. Vakana.mg does not open the keyboard of your phone on this screen. Use the ⌫ key to correct a digit. In a web browser, you can also type the digits and Backspace on the keyboard of your computer. If the PIN is wrong, the screen shakes. If the PIN is correct, the app unlocks immediately.
 
 Five wrong PINs in sequence lock the keypad for 30 seconds. The message *Too many attempts. Try again in 0:30* shows below the dots and counts down. Each subsequent wrong PIN doubles the wait time, to a maximum of 15 minutes. The wait time does not reset when you close the app. The correct PIN resets the count.
 
@@ -157,6 +159,28 @@ In calendar view, you can do these actions:
 - **Long-press a day** to go directly to the editor with that date pre-filled.
 
 A day that has an anchored thread but no entry is not "empty". The thread shows there, because the anchor is the important data. The panel below the grid lists each reminder for the visible month. It shows **calendar reminders** (bell icon) and **comment-reminders** (chatbubble icon) together, in chronological order.
+
+## 🖥 Large screens and keyboard shortcuts
+
+On a tablet or a computer (a window of 700 px or more), a **menu at the left** replaces the bottom navigation bar and the `+` button of the list:
+
+- **Beads, Calendar, Threads** change the view.
+- **New note** opens the editor. **Photo** and **Voice** make a quick capture.
+- **Collection** and **Settings** open their screen.
+
+On a tablet, a note covers the list. Tap a view in the menu to go back to the list. On a computer, the list stays visible and the note opens at its right. The open note has a tint in the list. When you select a different note, the app saves the text of the first note and replaces it.
+
+A tablet can turn to landscape. A phone stays in portrait.
+
+In a browser, the large layout also has these keys:
+
+| Key | Action |
+|---|---|
+| `N` | New note |
+| `/` | Search |
+| `Esc` | Close the sheet, or the open screen |
+
+`N` and `/` do nothing while you type in a field or while a sheet is open.
 
 ## ✍️ Creating an entry
 
@@ -333,7 +357,7 @@ Inside an entry:
 
 A **bead** is one small visual that records the mood, the theme, or the type of moment of an entry. Each entry can have one bead. Beads have a **warm-glass finish**: a soft lit gradient and highlight, with a light cast shadow. In dark mode, the shadow is a glow in the colour of the bead. Thus a bead looks like a small physical object and not like a flat icon.
 
-Tap the bead slot at the top of the editor (or the existing bead) to open the **Bead Composer**. When you have saved beads, the sheet opens on your **saved beads**. These are your stable vocabulary. The sheet does not open on a blank composer.
+Tap the bead slot at the top of the editor (or the existing bead) to open the **Bead Composer**. The sheet has two tabs: **My beads**, which this section describes, and **[Collection](#-collection-beads-from-vakana-studio)**, for the beads that you imported. When you have saved beads, the sheet opens on your **saved beads**. These are your stable vocabulary. The sheet does not open on a blank composer.
 
 - **Pick a saved bead:** tap a saved bead to apply it. The preview shows it, and the chip that you selected shows as selected. The app saves the bead a moment later, as it saves all other changes. The composer **stays collapsed**: tap **Done** there to finish, and do not open the composer. If you have more than eight saved beads, a search box appears. Use it to find a bead by name.
 - **Compose new:** tap **Compose new** only when you want to *change* the bead. It expands the four-dimension composer in place. Tap it again (**Collapse**) to go back to the saved-bead list. When you have no saved beads, the composer is the first thing that you see.
@@ -344,6 +368,8 @@ A bead has four dimensions. Each change shows immediately:
 - **Pattern:** solid, striped, diagonal, dotted, floral, dashed, checkered, circle. The pattern applies to the surface of the bead. It has the same compact swatch layout as Shape.
 - **Mood:** controls the color of the bead.
 - **Glyph:** a short character (letter, digit, or emoji-like symbol) shown on the bead. The glyph is the one place where *you* name the bead. The default is the first letter of the title. You can clear it to none.
+
+If you close the sheet and you chose nothing, the note gets no bead.
 
 To add a bead to your saved beads, tap **+ Save this bead** inside the composer and give it a name (for example "Morning run"). The app saves each change as you make it. There is no commit button. Tap **Done** to close.
 
@@ -391,6 +417,49 @@ Beads appear in these places:
 - In the editor, at the top.
 - In list rows, under the date.
 - In thread chains, where they are strung together visually.
+
+## 📿 Collection: beads from Vakana Studio
+
+The **Collection** holds beads that come from **Vakana Studio**, a website where you make beads (`studio.vakana.mg`). Each bead has a picture, a name and a meaning. The beads come in **lots**. A lot is one `.vakana` file. This Collection is not related to the [collections of threads](#-collections).
+
+To open it, tap the **⋮ menu → Collection**.
+
+**Create a bead**
+
+Tap **Create a bead**. Vakana Studio opens in your browser. This button is at the top of the Collection (a **+** icon on a phone) and in the **Collection** tab of the Bead Composer. You can also open Vakana Studio from **Settings → About**.
+
+**Import a lot**
+
+1. Tap **Import beads** (the download icon at the top of the Collection on a phone).
+2. Select a `.vakana` file.
+3. Look at the name, the number and the pictures of the beads.
+4. Tap **Import N beads**. To stop, tap **Cancel**. Vakana writes nothing before you confirm.
+
+If you import the same lot again, no bead is doubled.
+
+In the web app, Vakana Studio can also send a lot directly, with no file. Unlock Vakana, look at the beads, then do step 4.
+
+**Find a bead**
+
+- Type in the search box. The search reads the names and the meanings, and ignores accents.
+- Tap the name of a lot to see only its beads. Tap **All** to see all beads.
+- Tap a bead to see its meaning, its destinies, and the notes that use it. Private notes stay masked.
+
+**Use a bead**
+
+- In the Collection, open the bead and tap **Write a note with this bead**. Vakana saves the note when you write in it.
+- In the editor, tap the bead slot, then the **Collection** tab, then the bead.
+
+You cannot change the look of an imported bead. If you select a pattern, a mood or a glyph in **My beads**, the bead becomes a normal round bead.
+
+**Remove a lot**
+
+1. Tap the name of the lot.
+2. Tap **Remove lot**, then confirm.
+
+The notes that use these beads keep them, with their pictures. A bead that is also in a different lot stays in the Collection.
+
+A vault backup contains the Collection.
 
 ## 🧵 Threads
 

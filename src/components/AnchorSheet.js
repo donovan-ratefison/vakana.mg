@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import YearMonthPicker from './YearMonthPicker';
 import { getDb } from '../database/db';
 import { useTheme } from '../theme';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Anchor kinds shown in the chip row. Matches ThreadComposerScreen's set
@@ -37,6 +38,7 @@ export default function AnchorSheet({ visible, thread, onChange, onClose }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
 
   const [kind, setKind] = useState('none');
   const [date, setDate] = useState(new Date());
@@ -109,12 +111,12 @@ export default function AnchorSheet({ visible, thread, onChange, onClose }) {
       animationType="fade"
       onRequestClose={onClose}
     >
-      <Pressable style={styles.backdrop} onPress={onClose}>
+      <Pressable style={[styles.backdrop, dialog.backdrop]} onPress={onClose}>
         <Pressable
-          style={[styles.sheet, { paddingBottom: Math.max(24, insets.bottom + 8) }]}
+          style={[styles.sheet, dialog.sheet, { paddingBottom: Math.max(24, insets.bottom + 8) }]}
           onPress={() => {}}
         >
-          <View style={styles.handle} />
+          <View style={[styles.handle, dialog.handle]} />
           <View style={styles.headerRow}>
             <Text style={styles.title}>Anchor</Text>
             <TouchableOpacity onPress={onClose} hitSlop={8}>

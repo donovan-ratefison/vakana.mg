@@ -10,7 +10,8 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import LockScreen from './src/screens/LockScreen';
 import OnboardingScreen from './src/screens/OnboardingScreen';
-import AppNavigator from './src/navigation/AppNavigator';
+import AppNavigator, { navigationRef } from './src/navigation/AppNavigator';
+import { alertLotError } from './src/components/CollectionImportSheet';
 import { initDatabase, closeDatabase } from './src/database/db';
 import {
   backfillAutoThreadsIfNeeded,
@@ -56,6 +57,9 @@ function AppShell() {
   // Web only: the props of the full-screen notice that replaces every screen
   // (database handed over to another window, or not opened). Null elsewhere.
   const [bootNotice, setBootNotice] = useState(null);
+  // Web only: a lot of beads that Vakana Studio sent in the address
+  // (src/web/lotLink.js). It stays here until the user unlocks the vault.
+  const [lotData, setLotData] = useState(null);
   const { colors, resolved, ready: themeReady } = useTheme();
 
   const autoLockRef = useRef('off');
@@ -75,6 +79,35 @@ function AppShell() {
       setBootNotice({ message: 'Updating Vakana…' })
     );
   }, [isUnlocked]);
+
+  useEffect(
+    () => (Platform.OS === 'web' ? require('./src/web/lotLink').watchLotLink(setLotData) : undefined),
+    []
+  );
+
+  // A full-screen notice ends with a reload of the page: the lot goes back in
+  // the address, for the next page.
+  useEffect(() => {
+    if (lotData !== null && bootNotice) require('./src/web/lotLink').putBackLotLink(lotData);
+  }, [lotData, bootNotice]);
+
+  // The Collection shows the lot. The user confirms the import there. A lock
+  // during the read keeps the data for the next unlock.
+  useEffect(() => {
+    if (lotData === null || !isUnlocked || bootNotice) return undefined;
+    let cancelled = false;
+    const end = (show) => (value) => {
+      if (cancelled) return;
+      setLotData(null);
+      show(value);
+    };
+    require('./src/web/lotLink')
+      .decodeLotLink(lotData)
+      .then(end((lot) => navigationRef.navigate('Collection', { lot })), end(alertLotError));
+    return () => {
+      cancelled = true;
+    };
+  }, [lotData, isUnlocked, bootNotice]);
 
   useEffect(() => {
     getAutoLock().then(setAutoLockState);

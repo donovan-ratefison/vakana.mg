@@ -19,6 +19,7 @@ import { getDb } from '../database/db';
 import { DEFAULT_BEAD, readBead } from '../beads/types';
 import { addThreadToCollection } from '../services/collections';
 import { useTheme } from '../theme';
+import { useLayout } from '../hooks/useLayout';
 
 const ANCHOR_KINDS = [
   { key: 'none', label: 'None' },
@@ -44,6 +45,7 @@ function toHM(d) {
 
 export default function ThreadComposerScreen({ route, navigation }) {
   const { colors } = useTheme();
+  const { wide } = useLayout();
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const threadId = route.params?.threadId ?? null;
@@ -133,6 +135,7 @@ export default function ThreadComposerScreen({ route, navigation }) {
           [threadId]
         );
         if (cancelled) return;
+        takeBaselineRef.current = true;
         setChain(
           beads.map((b) => ({
             id: b.id,
@@ -286,6 +289,44 @@ export default function ThreadComposerScreen({ route, navigation }) {
       },
     ]);
   };
+
+  // The form has an explicit Save. In a wide layout, a press in the list
+  // replaces this screen (RESET) or closes it (POP_TO_TOP), and Escape closes
+  // it (POP): ask before the form goes away. Cancel and Back leave without a question, as before.
+  const form = JSON.stringify([name, description, anchorKind, anchorDate, anchorTime, chain]);
+  const formRef = useRef(form);
+  formRef.current = form;
+  const baselineRef = useRef(form);
+  const takeBaselineRef = useRef(false);
+  useEffect(() => {
+    if (!takeBaselineRef.current) return;
+    takeBaselineRef.current = false;
+    baselineRef.current = form;
+  });
+  const discardRef = useRef(false);
+  const wideRef = useRef(wide);
+  wideRef.current = wide;
+  useEffect(
+    () =>
+      navigation.addListener('beforeRemove', (e) => {
+        const { action } = e.data;
+        if (!wideRef.current || !['RESET', 'POP_TO_TOP', 'POP'].includes(action.type)) return;
+        if (discardRef.current || formRef.current === baselineRef.current) return;
+        e.preventDefault();
+        Alert.alert('Discard this thread?', 'Your changes to this thread are not saved.', [
+          { text: 'Keep editing', style: 'cancel' },
+          {
+            text: 'Discard',
+            style: 'destructive',
+            onPress: () => {
+              discardRef.current = true;
+              navigation.dispatch(action);
+            },
+          },
+        ]);
+      }),
+    [navigation]
+  );
 
   const handleSave = async () => {
     const db = getDb();

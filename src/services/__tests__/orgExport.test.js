@@ -4,6 +4,8 @@ import {
   getEntryExportData,
 } from '../orgExport';
 import { getDb } from '../../database/db';
+import { setArt } from '../../beads/art';
+import { makeLot } from '../../beads/__tests__/lotFixture';
 
 jest.mock('../../database/db', () => ({ getDb: jest.fn() }));
 
@@ -132,6 +134,18 @@ describe('emitEntryOrgDocument', () => {
     const out = emit(bead({ entry: { isPrivate: true } }));
     expect(out).toContain(':private:crypt:');
     expect(out).toContain('Vanilla was cheap today.');
+  });
+
+  test('a collected bead gives its name, also when its image is gone', () => {
+    const collected = bead({
+      snapshot: { shape: 'vk:red-barrel-1', pattern: 'striped', mood: 'charcoal', glyph: '' },
+    });
+    setArt(makeLot().beads);
+    const out = emit(collected);
+    expect(out).toContain(':BEAD_SHAPE: vk:red-barrel-1\n:BEAD_NAME: Red Barrel (Striped)\n');
+    expect(out).not.toContain('undefined');
+    setArt([]);
+    expect(emit(collected)).toContain(':BEAD_NAME: Collected bead\n');
   });
 
   test('resolved comment is a DONE headline', () => {

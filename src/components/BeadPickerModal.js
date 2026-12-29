@@ -16,6 +16,7 @@ import { getDb } from '../database/db';
 import { ACTION_TYPES, SHAPE_GEOMETRY, readBead } from '../beads/types';
 import { listBeadPresets } from '../services/beadPresets';
 import { useTheme } from '../theme';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 import { isPrivate, MASKED_TITLE } from '../utils/privacy';
 import { useKeyboardInset } from '../hooks/useKeyboardHeight';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -33,6 +34,7 @@ export default function BeadPickerModal({ visible, onClose, onPick }) {
   // backdrop by the IME height (the documented useKeyboardHeight contract).
   const kb = useKeyboardInset();
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
   const [entries, setEntries] = useState([]);
   const [query, setQuery] = useState('');
   // Two filter lenses, mutually exclusive (last action wins):
@@ -123,12 +125,13 @@ export default function BeadPickerModal({ visible, onClose, onPick }) {
       onRequestClose={onClose}
     >
       <Pressable
-        style={[styles.backdrop, { paddingBottom: kb }]}
+        style={[styles.backdrop, dialog.backdrop, { paddingBottom: kb }]}
         onPress={onClose}
       >
         <Pressable
           style={[
             styles.sheet,
+            dialog.sheet,
             kb === 0 && { paddingBottom: Math.max(16, insets.bottom + 8) },
           ]}
           onPress={() => {}}

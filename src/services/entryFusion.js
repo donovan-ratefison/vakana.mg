@@ -18,6 +18,7 @@
 
 import { getDb } from '../database/db';
 import { DEFAULT_BEAD, hasBead, readBead } from '../beads/types';
+import { isArtShape } from '../beads/art';
 import {
   syncAutoBeadForEntry,
   removeAutoBeadForEntry,
@@ -47,8 +48,12 @@ export function computeFusedBead(beads) {
   if (!Array.isArray(beads)) return { ...DEFAULT_BEAD };
   const live = beads.filter(Boolean);
   if (live.length === 0) return { ...DEFAULT_BEAD };
+  const shape = modeOf(live.map((b) => b.shape)) || DEFAULT_BEAD.shape;
+  // The pattern and the mood of a collected bead are a part of its identity:
+  // a mix with the other sources would be a different bead.
+  if (isArtShape(shape)) return { ...live.find((b) => b.shape === shape), glyph: '' };
   return {
-    shape: modeOf(live.map((b) => b.shape)) || DEFAULT_BEAD.shape,
+    shape,
     pattern: modeOf(live.map((b) => b.pattern)) || DEFAULT_BEAD.pattern,
     mood: modeOf(live.map((b) => b.mood)) || DEFAULT_BEAD.mood,
     // Glyph deliberately blank: the fused bead is the alchemy result, and the

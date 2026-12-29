@@ -45,6 +45,7 @@
     },
     "plugins": [
       "./plugins/withReleaseSigning",
+      "./plugins/withTabletRotation",
       [
         "expo-notifications",
         {

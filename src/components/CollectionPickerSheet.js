@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 import {
   loadCollections,
   loadThreadCollectionIdSet,
@@ -36,6 +37,7 @@ export default function CollectionPickerSheet({
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
   const keyboardInset = useKeyboardInset();
 
   const [collections, setCollections] = useState([]);
@@ -93,6 +95,7 @@ export default function CollectionPickerSheet({
       <Pressable
         style={[
           styles.backdrop,
+          dialog.backdrop,
           keyboardInset > 0 && { paddingBottom: keyboardInset },
         ]}
         onPress={onClose}
@@ -100,13 +103,14 @@ export default function CollectionPickerSheet({
         <Pressable
           style={[
             styles.sheet,
+            dialog.sheet,
             keyboardInset === 0 && {
               paddingBottom: Math.max(16, insets.bottom + 8),
             },
           ]}
           onPress={() => {}}
         >
-          <View style={styles.handle} />
+          <View style={[styles.handle, dialog.handle]} />
           <Text style={styles.heading}>Collections</Text>
           <Text style={styles.subheading} numberOfLines={1}>
             {thread?.name || 'Thread'}

@@ -2,7 +2,10 @@ import React, { useMemo, useState, Fragment } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import BeadView, { beadOuterWidth } from './BeadView';
 import ThreadCap from './ThreadCap';
+import Cord from './Cord';
 import ThreadLine from './ThreadLine';
+import { drawnShape, getArt, isArtShape, isPendantArt } from '../beads/art';
+import { curve, slack } from '../beads/cord';
 import { useTheme } from '../theme';
 
 // Serpentine (boustrophedon) bead chain renderer.
@@ -15,20 +18,22 @@ import { useTheme } from '../theme';
 
 const CONN_W = 10;
 const ROW_GAP_DEFAULT = 22;
+// How far a knot goes under the edge of its bead.
+const TUCK = 2;
+// The weight of a pendant pulls the cord down by this much.
+const PENDANT_DROP = 3;
 const STROKE_DEFAULT = 4;
 const JOINT_DOT_DEFAULT = 7;
-// Slightly golden so the diagonal fibers visually relate to the joint dots;
-// rgba so the stripes still darken whatever the base thread color is.
-const STRIPE_COLOR_DEFAULT = 'rgba(150, 110, 40, 0.55)';
 const JOINT_COLOR_DEFAULT = '#C9A24A';
 
-// How far a joint dot should bleed INTO the bead container to visually meet
-// the bead's actual rendered edge. Most shapes fill their container so the
-// dot already touches; only lozenge needs help because its rotated+scaled
-// diamond leaves a gap on the left/right at the dot's vertical extent.
-function shapeJointOverlap(shape, jointDotSize) {
-  if (shape === 'lozenge') return Math.ceil(jointDotSize * 0.6);
-  return 0;
+// How far a knot goes INTO the container of its bead: the bead is over the knot
+// and hides its inner edge. The outline of a lozenge and of a flower is inset
+// from the container. An imported bead has clear margins in its image.
+function shapeJointOverlap(shape, jointDotSize, beadSize) {
+  const art = getArt(shape);
+  if (art) return art.hole && !isPendantArt(art) ? Math.round((1 - art.hole[0]) * beadSize) + TUCK : 0;
+  if (['lozenge', 'flower'].includes(drawnShape(shape))) return Math.ceil(jointDotSize * 0.6) + TUCK;
+  return TUCK;
 }
 
 export default function BeadChain({
@@ -36,7 +41,6 @@ export default function BeadChain({
   beadSize = 36,
   connectorColor,
   capColor,
-  stripeColor = STRIPE_COLOR_DEFAULT,
   jointColor = JOINT_COLOR_DEFAULT,
   stroke = STROKE_DEFAULT,
   jointDotSize = JOINT_DOT_DEFAULT,
@@ -119,24 +123,7 @@ export default function BeadChain({
       style={[styles.wrap, { paddingBottom: 4, marginTop: topPad }]}
       onLayout={onLayout}
     >
-      {rows.map((row, rowIdx) => (
-        <ChainRow
-          key={rowIdx}
-          row={row}
-          rowIdx={rowIdx}
-          totalRows={totalRows}
-          beadSize={beadSize}
-          uRadius={U_R}
-          connectorColor={connectorColor}
-          capColor={capColor}
-          stripeColor={stripeColor}
-          jointColor={jointColor}
-          stroke={stroke}
-          jointDotSize={jointDotSize}
-          rowGap={gapAfter(rowIdx)}
-        />
-      ))}
-
+      {/* First: the knots of the rows are over the bends. */}
       {rows.slice(0, -1).map((_, i) => {
         const isRight = i % 2 === 0;
         const top = rowTops[i] + beadSize / 2;
@@ -149,11 +136,27 @@ export default function BeadChain({
             width={U_R}
             height={height}
             color={connectorColor}
-            stripeColor={stripeColor}
             stroke={stroke}
           />
         );
       })}
+
+      {rows.map((row, rowIdx) => (
+        <ChainRow
+          key={rowIdx}
+          row={row}
+          rowIdx={rowIdx}
+          totalRows={totalRows}
+          beadSize={beadSize}
+          uRadius={U_R}
+          connectorColor={connectorColor}
+          capColor={capColor}
+          jointColor={jointColor}
+          stroke={stroke}
+          jointDotSize={jointDotSize}
+          rowGap={gapAfter(rowIdx)}
+        />
+      ))}
     </View>
   );
 }
@@ -166,7 +169,6 @@ function ChainRow({
   uRadius,
   connectorColor,
   capColor,
-  stripeColor,
   jointColor,
   stroke,
   jointDotSize,
@@ -206,12 +208,11 @@ function ChainRow({
           size={beadSize}
           color={capColor}
           thickness={stroke}
-          stripeColor={stripeColor}
         />
       ) : null}
 
       {rowItems.map((it, i) => {
-        const overlap = shapeJointOverlap(it.bead.shape, jointDotSize);
+        const overlap = shapeJointOverlap(it.bead.shape, jointDotSize, beadSize);
         // A pendant extending 240 px left of the bead would overflow
         // the screen when the bead is the visually-leftmost in the
         // row (LTR row source idx 0; RTL row source idx length - 1).
@@ -231,19 +232,37 @@ function ChainRow({
                 width={connectorWidth}
                 height={stroke}
                 color={connectorColor}
-                stripeColor={stripeColor}
+                sag={slack(connectorWidth)}
               />
             ) : null}
             <JointDot
               size={jointDotSize}
               color={jointColor}
-              overlapNext={overlap}
+              {...{ [isLTR ? 'overlapRight' : 'overlapLeft']: overlap }}
             />
-            <BeadButton item={it} beadSize={beadSize} flipPendant={flipPendant} />
+            <BeadButton
+              item={it}
+              beadSize={beadSize}
+              flipPendant={flipPendant}
+              overKnots={overlap > 0}
+              thread={
+                // A pendant hangs on the cord. The bead of an old lot has clear
+                // margins. The other beads touch their knots.
+                isArtShape(drawnShape(it.bead.shape)) && !overlap ? (
+                  <ThreadLine
+                    width={beadSize}
+                    sag={isPendantArt(getArt(it.bead.shape)) ? PENDANT_DROP : 0}
+                    height={stroke}
+                    color={connectorColor}
+                    style={{ position: 'absolute', left: 0, top: (beadSize - stroke) / 2 }}
+                  />
+                ) : null
+              }
+            />
             <JointDot
               size={jointDotSize}
               color={jointColor}
-              overlapPrev={overlap}
+              {...{ [isLTR ? 'overlapLeft' : 'overlapRight']: overlap }}
             />
           </Fragment>
         );
@@ -257,7 +276,6 @@ function ChainRow({
           size={beadSize}
           color={capColor}
           thickness={stroke}
-          stripeColor={stripeColor}
         />
       ) : justify ? null : (
         // Single-bead non-last rows can't be justified (no inter-bead gaps);
@@ -266,14 +284,13 @@ function ChainRow({
           flex={1}
           height={stroke}
           color={connectorColor}
-          stripeColor={stripeColor}
         />
       )}
     </View>
   );
 }
 
-function BeadButton({ item, beadSize, flipPendant = false }) {
+function BeadButton({ item, beadSize, flipPendant = false, thread = null, overKnots = false }) {
   const { bead, faded, onTap, onLongPress, sectionLabel, marked, pendantLevel, hasComments } = item;
   // Two independent visual cues for a section-header bead:
   //   marked       : adds the gold ring on the bead (used in compact
@@ -281,14 +298,23 @@ function BeadButton({ item, beadSize, flipPendant = false }) {
   //   sectionLabel : additionally renders the price-tag pendant; only
   //                  the detail-view chain sets this
   const isMarked = !!sectionLabel || !!marked;
-  const beadEl = (
+  const beadView = (
     <BeadView
       bead={bead}
       size={beadSize}
       faded={faded}
       marked={isMarked}
       hasComments={hasComments}
+      cordDrop={PENDANT_DROP}
     />
+  );
+  const beadEl = thread ? (
+    <View>
+      {thread}
+      {beadView}
+    </View>
+  ) : (
+    beadView
   );
   const tappable =
     !onTap && !onLongPress ? (
@@ -304,15 +330,16 @@ function BeadButton({ item, beadSize, flipPendant = false }) {
       </TouchableOpacity>
     );
 
-  if (!sectionLabel) return tappable;
   return (
-    <BeadWithPendant
-      label={sectionLabel}
-      level={pendantLevel || 0}
-      flip={flipPendant}
-    >
-      {tappable}
-    </BeadWithPendant>
+    <View style={overKnots ? styles.overKnots : null}>
+      {sectionLabel ? (
+        <BeadWithPendant label={sectionLabel} level={pendantLevel || 0} flip={flipPendant}>
+          {tappable}
+        </BeadWithPendant>
+      ) : (
+        tappable
+      )}
+    </View>
   );
 }
 
@@ -445,7 +472,8 @@ const makePendantStyles = (colors) =>
     },
   });
 
-function JointDot({ size, color, overlapNext = 0, overlapPrev = 0 }) {
+// The overlaps are sides of the screen: a row can go from right to left.
+function JointDot({ size, color, overlapRight = 0, overlapLeft = 0 }) {
   return (
     <View
       style={{
@@ -454,75 +482,45 @@ function JointDot({ size, color, overlapNext = 0, overlapPrev = 0 }) {
         borderRadius: size,
         backgroundColor: color,
         alignSelf: 'center',
+        // Over the cord, and under the bead.
+        zIndex: 1,
         // Negative margin pulls the adjacent bead container's edge under the
         // dot so the dot visually sticks to the bead's RENDERED shape (matters
         // for lozenges, where the diamond is inset from its container).
-        marginRight: overlapNext ? -overlapNext : 0,
-        marginLeft: overlapPrev ? -overlapPrev : 0,
+        marginRight: -overlapRight,
+        marginLeft: -overlapLeft,
       }}
-    />
+    >
+      {/* A small gloss: a knot, not a flat disc. */}
+      <View
+        style={{
+          position: 'absolute',
+          left: size * 0.22,
+          top: size * 0.16,
+          width: size * 0.34,
+          height: size * 0.28,
+          borderRadius: size,
+          backgroundColor: 'rgba(255,255,255,0.55)',
+        }}
+      />
+    </View>
   );
 }
 
-// U-turn drawn as a polyline of short rotated ThreadLine segments so the
-// diagonal stripe pattern follows the curve. Pure-RN (no SVG): the curve is
-// approximated by N tangent chord segments per quarter-arc plus an optional
-// straight middle when bbox height > 2*radius.
-function UTurn({ side, top, width, height, color, stripeColor, stroke }) {
-  const R = Math.min(width, height / 2);
-  const N = 6; // segments per quarter-arc
-  const segments = [];
-  const arcStep = Math.PI / 2 / N;
-
-  // Right-side reference shape: stadium `)` with bbox (0,0)-(W,H), inner edge
-  // open on the LEFT. Top arc center at (W-R, R); bottom at (W-R, H-R).
-  // Top arc: t = -π/2 (top tangent at (W-R, 0)) -> 0 (right tangent at (W, R))
-  for (let i = 0; i < N; i++) {
-    const t1 = -Math.PI / 2 + i * arcStep;
-    const t2 = -Math.PI / 2 + (i + 1) * arcStep;
-    segments.push(
-      makeSeg(
-        width - R + R * Math.cos(t1),
-        R + R * Math.sin(t1),
-        width - R + R * Math.cos(t2),
-        R + R * Math.sin(t2)
-      )
-    );
-  }
-  if (height > 2 * R) {
-    segments.push({
-      cx: width,
-      cy: height / 2,
-      length: height - 2 * R,
-      angle: 90,
-    });
-  }
-  for (let i = 0; i < N; i++) {
-    const t1 = i * arcStep;
-    const t2 = (i + 1) * arcStep;
-    segments.push(
-      makeSeg(
-        width - R + R * Math.cos(t1),
-        height - R + R * Math.sin(t1),
-        width - R + R * Math.cos(t2),
-        height - R + R * Math.sin(t2)
-      )
-    );
-  }
-
-  // For the LEFT-side U-turn, mirror across the vertical centerline of the
-  // bbox: x -> width - x and angle -> 180 - angle.
-  const mirrored =
-    side === 'left'
-      ? segments.map((s) => ({
-          ...s,
-          cx: width - s.cx,
-          angle: 180 - s.angle,
-        }))
-      : segments;
-
+// The cord that goes down from one row to the next one, in a loose bend: a
+// free cord is wider at the bottom than at the top.
+function UTurn({ side, top, width, height, color, stroke }) {
+  const points = useMemo(() => {
+    const x = (v) => (side === 'left' ? width - v : v);
+    const middle = height * 0.56;
+    return [
+      ...curve([x(0), 0], [x(width * 0.62), 0], [x(width * 0.94), height * 0.24], [x(width * 0.96), middle]),
+      ...curve([x(width * 0.96), middle], [x(width * 0.98), height * 0.86], [x(width * 0.66), height], [x(0), height]).slice(1),
+    ];
+  }, [side, width, height]);
   return (
     <View
+      pointerEvents="none"
       style={{
         position: 'absolute',
         left: side === 'left' ? 0 : undefined,
@@ -532,38 +530,9 @@ function UTurn({ side, top, width, height, color, stripeColor, stroke }) {
         height,
       }}
     >
-      {mirrored.map((s, i) => (
-        <View
-          key={i}
-          style={{
-            position: 'absolute',
-            left: s.cx - s.length / 2,
-            top: s.cy - stroke / 2,
-            width: s.length,
-            height: stroke,
-            transform: [{ rotate: `${s.angle}deg` }],
-          }}
-        >
-          <ThreadLine
-            width={s.length}
-            height={stroke}
-            color={color}
-            stripeColor={stripeColor}
-          />
-        </View>
-      ))}
+      <Cord points={points} width={stroke} color={color} />
     </View>
   );
-}
-
-function makeSeg(x1, y1, x2, y2) {
-  const cx = (x1 + x2) / 2;
-  const cy = (y1 + y2) / 2;
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const length = Math.hypot(dx, dy) + 1; // tiny overlap so chords visually join
-  const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-  return { cx, cy, length, angle };
 }
 
 // Greedy row packing followed by per-row justification. Each non-last row that
@@ -584,7 +553,7 @@ function computeRows(items, beadSize, containerWidth, opts) {
   const beadFootprint = (item) =>
     beadOuterWidth(item.bead.shape, beadSize) +
     dotsPerBead -
-    2 * shapeJointOverlap(item.bead.shape, jointDotSize);
+    2 * shapeJointOverlap(item.bead.shape, jointDotSize, beadSize);
 
   const rawRows = [];
   let cur = [];
@@ -638,6 +607,7 @@ function computeRows(items, beadSize, containerWidth, opts) {
 }
 
 const styles = StyleSheet.create({
+  overKnots: { zIndex: 2 },
   wrap: {
     position: 'relative',
     width: '100%',

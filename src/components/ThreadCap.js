@@ -1,80 +1,30 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View } from 'react-native';
-import ThreadLine from './ThreadLine';
+import Cord from './Cord';
+import { curve } from '../beads/cord';
 
-// A loose-thread tail rendered before the first bead ('left') or after the
-// last bead ('right'). It's a short horizontal stub at the bead's connector
-// level followed by a small quarter-arc curling down at the loose tip. It is meant
-// to read as "the chain begins / ends here", not as a clasp around the chain.
-//
-// Stub is a striped ThreadLine; curl is a quarter-arc drawn with two adjacent
-// borders + one border-radius (curves can't be striped in pure RN).
-export default function ThreadCap({
-  side,
-  size = 26,
-  color,
-  thickness = 1.5,
-  stripeColor,
-}) {
+// A loose tail before the first bead ('left') or after the last bead
+// ('right'): the cord leaves the bead, falls, and ends in a few loose fibers.
+// It reads as "the chain begins / ends here", not as a clasp.
+export default function ThreadCap({ side, size = 26, color, thickness = 1.5 }) {
   const W = Math.max(10, size * 0.42);
   const H = Math.max(8, size * 0.45);
-  const stub = Math.max(4, size * 0.18);
-  const curl = Math.max(4, size * 0.18);
-  const centerY = H / 2;
-  const stubTop = centerY - thickness / 2;
+  const { points, hairs } = useMemo(() => {
+    const y = H / 2;
+    const fall = Math.max(9, size * 0.42);
+    const x = (v) => (side === 'left' ? W - v : v);
+    const [tipX, tipY] = [W * 0.78, y + fall];
+    return {
+      points: curve([x(0), y], [x(W * 0.62), y - 1], [x(W * 0.98), y + fall * 0.35], [x(tipX), tipY]),
+      hairs: [-0.5, -0.15, 0.2, 0.55]
+        .map((lean, i) => `M${x(tipX)} ${tipY}q${lean * 2} 3 ${lean * thickness * 2} ${5 + (i % 2)}`)
+        .join(''),
+    };
+  }, [side, size, thickness, W, H]);
 
-  // Curl overlaps the stub by `thickness` so the corner joint reads as a
-  // single continuous stroke instead of two abutting rectangles.
-  const overlap = thickness;
-
-  if (side === 'left') {
-    return (
-      <View style={{ width: W, height: H, alignSelf: 'center' }}>
-        <ThreadLine
-          width={stub}
-          height={thickness}
-          color={color}
-          stripeColor={stripeColor}
-          style={{ position: 'absolute', right: 0, top: stubTop, alignSelf: 'auto' }}
-        />
-        <View
-          style={{
-            position: 'absolute',
-            right: stub - overlap,
-            top: stubTop,
-            width: curl,
-            height: curl,
-            borderTopWidth: thickness,
-            borderLeftWidth: thickness,
-            borderColor: color,
-            borderTopLeftRadius: curl,
-          }}
-        />
-      </View>
-    );
-  }
   return (
-    <View style={{ width: W, height: H, alignSelf: 'center' }}>
-      <ThreadLine
-        width={stub}
-        height={thickness}
-        color={color}
-        stripeColor={stripeColor}
-        style={{ position: 'absolute', left: 0, top: stubTop, alignSelf: 'auto' }}
-      />
-      <View
-        style={{
-          position: 'absolute',
-          left: stub - overlap,
-          top: stubTop,
-          width: curl,
-          height: curl,
-          borderTopWidth: thickness,
-          borderRightWidth: thickness,
-          borderColor: color,
-          borderTopRightRadius: curl,
-        }}
-      />
+    <View pointerEvents="none" style={{ width: W, height: H, alignSelf: 'center' }}>
+      <Cord points={points} width={thickness} color={color} hairs={hairs} />
     </View>
   );
 }

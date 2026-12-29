@@ -11,7 +11,6 @@ import {
   Alert,
   Modal,
   Pressable,
-  Dimensions,
   useWindowDimensions,
   Platform,
   StatusBar,
@@ -19,11 +18,17 @@ import {
   Animated,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CommonActions, StackActions, useNavigationState } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Notifications from 'expo-notifications';
 import { Swipeable } from 'react-native-gesture-handler';
 import EntryCard from '../components/EntryCard';
+import SideMenu from '../components/SideMenu';
+import { useLayout, WEB_TOP } from '../hooks/useLayout';
+import { useSheetLayout } from '../hooks/useSheetLayout';
+import { useShortcuts } from '../hooks/useShortcuts';
+import { onSaved, replaceDetail } from '../navigation/detail';
 import BeadView from '../components/BeadView';
 import DragFab from '../components/DragFab';
 import QuickVoiceModal from '../components/QuickVoiceModal';
@@ -89,6 +94,7 @@ import { formatDateStr } from '../utils/dateString';
 import { getDefaultHomeView } from '../utils/preferences';
 import { loadWanderSettings } from '../utils/wander';
 import { ACTION_TYPES, MOODS, PATTERNS, SHAPE_GEOMETRY, readBead } from '../beads/types';
+import { artLabel, isArtShape } from '../beads/art';
 import { useTheme } from '../theme';
 import MarkdownInline from '../components/MarkdownInline';
 import { useLock } from '../lock';
@@ -96,6 +102,7 @@ import { warn } from '../utils/log';
 
 const VIEW_ORDER = ['list', 'calendar', 'threads'];
 const VIEW_LABEL = { list: 'Beads', calendar: 'Calendar', threads: 'Threads' };
+const MENU_VIEWS = VIEW_ORDER.map((key) => ({ key, label: VIEW_LABEL[key] }));
 // The three primary views carry their Malagasy names as the title, with the
 // English label as a small epithet below. These are the system's own words for what
 // each view *is* in the language that bore the metaphor:
@@ -174,8 +181,106 @@ export default function HomeScreen({ navigation, route }) {
   // Bottom-sheet height cap, in pixels rather than the '85%' the stylesheet
   // used to carry. See the `sheet` style for why the percentage form opened
   // the Filters sheet at a third of its height.
-  const { height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const sheetMaxHeight = Math.round(windowHeight * 0.85);
+  const dialog = useSheetLayout();
+
+  // --- Wide layout (docs/architecture/navigation-and-shell.md) -------------
+  // Menu | list | detail pane. The detail screens are cards of the stack above
+  // this screen, which stays in use beside them.
+  const layout = useLayout();
+  const { wide } = layout;
+  // The rows and the notification consumer keep the closures of an earlier
+  // render, so the helpers read the layout from a ref.
+  const wideRef = useRef(wide);
+  wideRef.current = wide;
+  // Null on a phone: a push there must not render this screen again.
+  const topRoute = useNavigationState((state) =>
+    wide ? state.routes[state.index] : null
+  );
+  const detailRoot = useNavigationState((state) =>
+    wide ? state.routes[state.routes.findIndex((r) => r.key === route.key) + 1] : null
+  );
+  const detailOpen = wide && topRoute.key !== route.key;
+
+  // On a phone, "Read as list" of a thread puts a second Home above the
+  // thread. When the window becomes wide, the last Home is the list.
+  useEffect(() => {
+    if (!wide) return;
+    const state = navigation.getState();
+    const first = state.routes.findLastIndex((r) => r.name === 'Home');
+    if (first < 1 || state.routes[first].key !== route.key) return;
+    navigation.dispatch(
+      CommonActions.reset({
+        ...state,
+        routes: state.routes.slice(first),
+        index: state.index - first,
+      })
+    );
+  }, [wide, navigation, route.key]);
+  const listCovered = layout.kind === 'tablet' && detailOpen;
+  const section = ['Collection', 'Settings'].find((name) =>
+    detailRoot?.name.startsWith(name)
+  );
+
+  const openDetail = (name, params) => {
+    if (wideRef.current) navigation.dispatch(replaceDetail(route.key, name, params));
+    else navigation.navigate(name, params);
+  };
+
+  // Closes the detail pane and waits for the save of its text. False when the
+  // detail stays open (the save failed, or the user keeps the form). Call it
+  // before a change of entries that the open screen can show: its next
+  // autosave would write the old state back.
+  const closeDetail = async () => {
+    const isClosed = () => navigation.isFocused();
+    if (!wideRef.current || isClosed()) return true;
+    navigation.dispatch(StackActions.popToTop());
+    for (let i = 0; i < 60 && !isClosed(); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return isClosed();
+  };
+
+  // The row to mark in the list. A new note gets its id at its first save.
+  const [lastSaved, setLastSaved] = useState(null); // { key, id }
+  const openEntryId =
+    detailOpen && topRoute.name === 'EntryEditor'
+      ? topRoute.params?.entryId ??
+        (lastSaved?.key === topRoute.key ? lastSaved.id : null)
+      : null;
+  const openThreadId =
+    detailOpen && topRoute.name === 'ThreadDetail' ? topRoute.params?.threadId : null;
+
+  // This screen gets no focus event while a detail is open beside it.
+  const refreshBeside = () => {
+    const h = focusHandlersRef.current;
+    if (!wideRef.current || !h) return;
+    h.loadEntries();
+    h.loadEntryCounts();
+    h.loadAnchoredThreads();
+    h.loadReminders();
+    h.refreshFiredCommentReminders();
+    bumpThreadsRefresh();
+  };
+  useEffect(
+    () =>
+      onSaved((saved) => {
+        if (saved.id != null) setLastSaved(saved);
+        refreshBeside();
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reads refs only
+    []
+  );
+  // A screen change inside the pane. The first screen that opens changes
+  // nothing, and the last one that closes gives the focus event.
+  const hadDetailRef = useRef(false);
+  useEffect(() => {
+    if (hadDetailRef.current && detailOpen) refreshBeside();
+    hadDetailRef.current = detailOpen;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the screen
+  }, [topRoute?.key]);
+
   // Body opacity for the tab-switch crossfade in jumpToView.
   // Horizontal offset of the body wrapper during a bottom-nav view switch
   // (0 = at rest). Driven by jumpToView's two-phase slide.
@@ -670,7 +775,7 @@ export default function HomeScreen({ navigation, route }) {
         [`-${wanderThresholdDays} days`]
       );
       if (!row || row.id == null) return;
-      navigation.push('EntryEditor', { entryId: row.id });
+      openDetail('EntryEditor', { entryId: row.id });
     } catch {
       // Silent: Wander is a low-stakes lens. If the DB hiccups, we
       // just don't navigate.
@@ -876,12 +981,12 @@ export default function HomeScreen({ navigation, route }) {
     // drawer there. Per N15: tap alone does NOT acknowledge: the user
     // has to actually engage by editing or adding content.
     if (c.parent_kind === PARENT_ENTRY) {
-      navigation.navigate('EntryEditor', {
+      openDetail('EntryEditor', {
         entryId: c.parent_id,
         autoOpenComments: true,
       });
     } else if (c.parent_kind === PARENT_THREAD) {
-      navigation.navigate('ThreadDetail', {
+      openDetail('ThreadDetail', {
         threadId: c.parent_id,
         autoOpenComments: true,
       });
@@ -902,7 +1007,7 @@ export default function HomeScreen({ navigation, route }) {
     // EntryEditor consumes `reminderId` to clear the banner once it auto-saves
     // a non-empty entry. Tapping the banner and backing out leaves the
     // reminder in place so the user gets nudged again.
-    navigation.navigate('EntryEditor', {
+    openDetail('EntryEditor', {
       entryId: null,
       prefillTitle: reminder.title || 'Journal Reminder',
       reminderId: reminder.id,
@@ -967,7 +1072,7 @@ export default function HomeScreen({ navigation, route }) {
           // here when tapping a notification from inside a note). 400ms
           // clears the stack's 150ms transition with margin; on a cold
           // start there's no transition and the delay is imperceptible.
-          navigation.navigate('Home');
+          navigation.navigate('Home', undefined, { pop: true });
           setView('calendar');
           setTimeout(() => setReminderActionsTarget(row), 400);
         } else if (route.kind === 'comment' && route.parentId != null) {
@@ -1257,7 +1362,7 @@ export default function HomeScreen({ navigation, route }) {
     // back in. 75+75ms keeps tab switches as light as the old crossfade.
     // Replaces the 70ms opacity crossfade that first killed the hard cut.
     const dir = i > VIEW_ORDER.indexOf(view) ? 1 : -1;
-    const w = Dimensions.get('window').width;
+    const w = layout.listWidth;
     Animated.timing(bodySlide, {
       toValue: -dir * w,
       duration: 75,
@@ -1272,6 +1377,41 @@ export default function HomeScreen({ navigation, route }) {
       }).start();
     });
   };
+
+  const newNote = () => openDetail('EntryEditor', { entryId: null });
+
+  // The menu of the wide layouts. On a tablet the list is under the detail.
+  const showView = (key) => {
+    if (selectMode) exitSelectMode();
+    if (listCovered) navigation.dispatch(StackActions.popToTop());
+    jumpToView(VIEW_ORDER.indexOf(key));
+  };
+
+  const searchInputRef = useRef(null);
+  const [searchWanted, setSearchWanted] = useState(false);
+  // The field takes the focus only when the list is visible again.
+  useEffect(() => {
+    if (!searchWanted || listCovered || !searchInputRef.current) return;
+    searchInputRef.current.focus();
+    setSearchWanted(false);
+  }, [searchWanted, listCovered, view]);
+
+  useShortcuts(
+    wide && topRoute.name !== 'Onboarding'
+      ? {
+          new: newNote,
+          search: () => {
+            if (listCovered) navigation.dispatch(StackActions.popToTop());
+            if (view === 'calendar') setView('list');
+            setSearchWanted(true);
+          },
+          back: () => {
+            if (detailOpen) navigation.dispatch(StackActions.pop());
+            else if (selectMode) exitSelectMode();
+          },
+        }
+      : null
+  );
 
   const createQuickEntry = async ({ photoUri, voiceNote }) => {
     const db = getDb();
@@ -1331,6 +1471,7 @@ export default function HomeScreen({ navigation, route }) {
     }
     // N11: quick-add entries land in their date's auto-thread too.
     await syncAutoBeadForEntry({ id, date: dateStr });
+    if (wideRef.current) showView('list'); // the list shows the new entry
     await Promise.all([loadEntries(), loadEntryCounts()]);
   };
 
@@ -1367,7 +1508,7 @@ export default function HomeScreen({ navigation, route }) {
 
   const handleDeleteEntry = async (entry) => {
     const db = getDb();
-    if (!db) return;
+    if (!db || !(await closeDetail())) return;
     // Auto-bead strip + comment cascade + row delete, one transaction.
     await deleteEntries([entry.id]);
     await Promise.all([loadEntries(), loadEntryCounts()]);
@@ -1418,7 +1559,7 @@ export default function HomeScreen({ navigation, route }) {
           style: 'destructive',
           onPress: async () => {
             const db = getDb();
-            if (!db) return;
+            if (!db || !(await closeDetail())) return;
             // One transaction for the whole batch: all-or-nothing.
             await deleteEntries(selectionArray);
             exitSelectMode();
@@ -1458,7 +1599,7 @@ export default function HomeScreen({ navigation, route }) {
           style: 'destructive',
           onPress: async () => {
             const db = getDb();
-            if (!db) return;
+            if (!db || !(await closeDetail())) return;
             const placeholders = selectionArray.map(() => '?').join(',');
             const userRows = await db.getAllAsync(
               `SELECT id FROM threads WHERE id IN (${placeholders}) AND kind = 'user'`,
@@ -1477,6 +1618,7 @@ export default function HomeScreen({ navigation, route }) {
   const handleBatchAddThreadsToCollection = async (collection) => {
     if (!collection || selectionArray.length === 0) return;
     setBatchCollectionPickerVisible(false);
+    if (!(await closeDetail())) return;
     // Sequential to keep service-layer invariants (idempotent UPSERT,
     // collection-membership uniqueness) honest under any future change.
     for (const tid of selectionArray) {
@@ -1489,6 +1631,7 @@ export default function HomeScreen({ navigation, route }) {
   const handleBatchPickThread = async (thread) => {
     if (!thread || selectionArray.length === 0) return;
     setBatchThreadPickerVisible(false);
+    if (!(await closeDetail())) return;
     try {
       await addEntriesToThread(selectionArray, thread.id);
     } catch (e) {
@@ -1504,10 +1647,14 @@ export default function HomeScreen({ navigation, route }) {
     setBatchThreadPickerVisible(false);
     const ids = [...selectionArray];
     exitSelectMode();
-    navigation.navigate('ThreadComposer', {
+    openDetail('ThreadComposer', {
       threadId: null,
       prefilledEntryIds: ids,
     });
+  };
+
+  const openFuseSheet = async () => {
+    if (await closeDetail()) setFuseSheetVisible(true);
   };
 
   const handleFused = async (newId) => {
@@ -1515,7 +1662,7 @@ export default function HomeScreen({ navigation, route }) {
     exitSelectMode();
     await Promise.all([loadEntries(), loadEntryCounts()]);
     if (newId != null) {
-      navigation.navigate('EntryEditor', { entryId: newId });
+      openDetail('EntryEditor', { entryId: newId });
     }
   };
 
@@ -1551,7 +1698,7 @@ export default function HomeScreen({ navigation, route }) {
   const handleBurstTap = () => {
     if (!burstCluster || burstCluster.length === 0) return;
     enterSelectMode(burstCluster.map((c) => c.id));
-    setFuseSheetVisible(true);
+    openFuseSheet();
   };
 
   const handleBurstDismiss = () => {
@@ -1576,7 +1723,7 @@ export default function HomeScreen({ navigation, route }) {
   }, []);
 
   const handleBackupNudgeTap = () => {
-    navigation.navigate('SettingsBackup');
+    openDetail('SettingsBackup');
   };
 
   const handleBackupNudgeDismiss = async () => {
@@ -2189,7 +2336,9 @@ export default function HomeScreen({ navigation, route }) {
         <Text style={styles.emptySubtext}>
           {searchQuery
             ? 'Try a different search term'
-            : 'Tap the + button to create your first entry'}
+            : wide
+              ? 'Select New note to create your first entry'
+              : 'Tap the + button to create your first entry'}
         </Text>
         {/* The cold-start door, and the replacement for the tutorial that
             used to plant itself here (v0.77.0, see
@@ -2209,7 +2358,7 @@ export default function HomeScreen({ navigation, route }) {
               <TouchableOpacity
                 style={styles.emptyGuideLink}
                 onPress={() =>
-                  navigation.navigate('SettingsGuideViewer', {
+                  openDetail('SettingsGuideViewer', {
                     guide: 'user-guide',
                     title: 'User guide',
                   })
@@ -2226,7 +2375,7 @@ export default function HomeScreen({ navigation, route }) {
               <TouchableOpacity
                 style={styles.emptyGuideLink}
                 onPress={() =>
-                  navigation.navigate('SettingsGuideViewer', {
+                  openDetail('SettingsGuideViewer', {
                     guide: 'possibilities',
                     title: 'Possibilities',
                   })
@@ -2247,8 +2396,40 @@ export default function HomeScreen({ navigation, route }) {
     );
   };
 
+  // The bell popover stays over the list, at most as wide as a dialog.
+  const listRight = layout.menuWidth + layout.listWidth;
+  const notifLeft = wide ? Math.max(layout.menuWidth + 12, listRight - 572) : 12;
+  const notifRight = wide ? windowWidth - listRight + 12 : 12;
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, wide && styles.containerWide]}>
+      {wide ? (
+        <SideMenu
+          width={layout.menuWidth}
+          compact={layout.kind === 'tablet'}
+          views={MENU_VIEWS}
+          view={listCovered && section ? null : view}
+          section={section}
+          onView={showView}
+          onNewNote={newNote}
+          onPhoto={handleQuickPhoto}
+          onVoice={() => setVoiceVisible(true)}
+          onSection={(name) => {
+            if (detailRoot !== topRoute || section !== name) openDetail(name);
+          }}
+        />
+      ) : null}
+      {/* The list. On a tablet, the detail pane covers it. */}
+      <View
+        style={[
+          styles.listPane,
+          wide && [styles.listPaneWide, { width: layout.listWidth }],
+          layout.kind === 'desktop' && styles.listPaneBorder,
+          listCovered && styles.listPaneCovered,
+        ]}
+        aria-hidden={listCovered}
+        pointerEvents={listCovered ? 'none' : 'auto'}
+      >
       {selectMode ? (
         <View style={styles.header}>
           <TouchableOpacity
@@ -2269,7 +2450,7 @@ export default function HomeScreen({ navigation, route }) {
                     styles.iconButton,
                     selectionArray.length < 2 && styles.iconButtonDisabled,
                   ]}
-                  onPress={() => selectionArray.length >= 2 && setFuseSheetVisible(true)}
+                  onPress={() => selectionArray.length >= 2 && openFuseSheet()}
                   accessibilityLabel="Fuse selected entries"
                   disabled={selectionArray.length < 2}
                 >
@@ -2478,7 +2659,6 @@ export default function HomeScreen({ navigation, route }) {
                   // which line up with the statusBarTranslucent Modal.
                   overflowAnchorRef.current?.measureInWindow?.(
                     (x, y, w, h) => {
-                      const screenW = Dimensions.get('window').width;
                       // measureInWindow reports Y in *content* space
                       // (origin below the status bar), but the overflow
                       // Modal renders edge-to-edge from the physical top
@@ -2494,7 +2674,7 @@ export default function HomeScreen({ navigation, route }) {
                           : 0;
                       setOverflowAnchor({
                         top: y + h + 4 + sbAdjust,
-                        right: screenW - (x + w),
+                        right: windowWidth - (x + w),
                         iconCenterX: x + w / 2,
                       });
                       setOverflowMenuVisible(true);
@@ -2674,12 +2854,13 @@ export default function HomeScreen({ navigation, route }) {
                 with the same live density readout as the named pill
                 ("Bead · 47"). The count is `entries.length` (the current
                 view), so it shrinks live as the text input refines and
-                returns to the bead's total when the input is cleared. */}
+                returns to the bead's total when the input is cleared.
+                An imported bead has a name of its own, so it shows. */}
             <Text
               style={[styles.presetChipText, styles.presetChipTextSelected]}
               numberOfLines={1}
             >
-              Bead
+              {artLabel(homeAnonBead.shape) || 'Bead'}
               <Text style={styles.pinnedPillCount}>
                 {' · '}{entries.length}
               </Text>
@@ -2715,6 +2896,7 @@ export default function HomeScreen({ navigation, route }) {
             style={styles.searchIcon}
           />
           <TextInput
+            ref={searchInputRef}
             style={styles.searchInput}
             placeholder={
               homePinnedThread
@@ -2851,12 +3033,12 @@ export default function HomeScreen({ navigation, route }) {
           doneReminders={doneReminders}
           commentReminders={calendarCommentReminders}
           doneCommentReminders={doneCommentReminders}
-          onVisit={(dateStr) => navigation.navigate('Day', { dateStr })}
+          onVisit={(dateStr) => openDetail('Day', { dateStr })}
           onCreate={(dateStr) =>
-            navigation.navigate('EntryEditor', { entryId: null, dateStr })
+            openDetail('EntryEditor', { entryId: null, dateStr })
           }
           onOpenThread={(threadId) =>
-            navigation.navigate('ThreadDetail', { threadId })
+            openDetail('ThreadDetail', { threadId })
           }
           onDeleteReminder={handleDeleteReminder}
           onRestoreReminder={handleRestoreReminder}
@@ -2871,8 +3053,11 @@ export default function HomeScreen({ navigation, route }) {
       {view === 'threads' && (
         <ThreadsList
           navigation={navigation}
+          openThreadId={openThreadId}
+          searchInputRef={searchInputRef}
+          onCompose={(params) => openDetail('ThreadComposer', params)}
           onOpenThread={(threadId) =>
-            navigation.navigate('ThreadDetail', { threadId })
+            openDetail('ThreadDetail', { threadId })
           }
           inlineComments={inlineComments}
           onToggleInlineComments={toggleInlineComments}
@@ -2950,9 +3135,10 @@ export default function HomeScreen({ navigation, route }) {
               inlineComments={inlineComments}
               selectMode={selectMode}
               selected={selectedIds.has(item.id)}
+              current={item.id === openEntryId}
               onSelectToggle={() => toggleSelected(item.id)}
               onPress={() =>
-                navigation.navigate('EntryEditor', { entryId: item.id })
+                openDetail('EntryEditor', { entryId: item.id })
               }
               onDelete={handleDeleteEntry}
               onComment={(e) => setEntryCommentsFor(e)}
@@ -2972,7 +3158,7 @@ export default function HomeScreen({ navigation, route }) {
                 } catch (_) {}
               }}
               onOpenThread={(threadId) =>
-                navigation.navigate('ThreadDetail', { threadId })
+                openDetail('ThreadDetail', { threadId })
               }
             />
           )}
@@ -3009,9 +3195,9 @@ export default function HomeScreen({ navigation, route }) {
         />
       )}
 
-      {view === 'list' && !selectMode && (
+      {view === 'list' && !selectMode && !wide && (
         <DragFab
-          onPress={() => navigation.navigate('EntryEditor', { entryId: null })}
+          onPress={newNote}
           onCamera={handleQuickPhoto}
           onMic={() => setVoiceVisible(true)}
         />
@@ -3031,7 +3217,7 @@ export default function HomeScreen({ navigation, route }) {
       {/* Bottom navigation: the view switcher (WhatsApp/Material pattern).
           Sits below the sliding body, so the FAB (inside the body) floats just
           above it. Hidden in multi-select, where the header is repurposed. */}
-      {!selectMode && (
+      {!selectMode && !wide && (
         <View
           style={[
             styles.bottomNav,
@@ -3065,6 +3251,15 @@ export default function HomeScreen({ navigation, route }) {
         </View>
       )}
 
+      </View>
+
+      {layout.kind === 'desktop' && !detailOpen ? (
+        <View style={styles.emptyPane}>
+          <Ionicons name="document-text-outline" size={32} color={colors.textFaint} />
+          <Text style={styles.emptyPaneText}>Select a note, or write a new one.</Text>
+        </View>
+      ) : null}
+
       <QuickVoiceModal
         visible={voiceVisible}
         onSave={handleVoiceSave}
@@ -3092,11 +3287,12 @@ export default function HomeScreen({ navigation, route }) {
         <View
           style={[
             styles.sheetBackdrop,
+            dialog.backdrop,
             keyboardInset > 0 && { paddingBottom: keyboardInset },
           ]}
         >
           <Pressable
-            style={styles.sheetBackdropDismiss}
+            style={[styles.sheetBackdropDismiss, dialog.dismiss]}
             onPress={() => setImportSheetVisible(false)}
             accessibilityRole="button"
             accessibilityLabel="Close"
@@ -3104,13 +3300,14 @@ export default function HomeScreen({ navigation, route }) {
           <View
             style={[
               styles.sheet,
+              dialog.sheet,
               { maxHeight: sheetMaxHeight },
               keyboardInset === 0 && {
                 paddingBottom: Math.max(20, insets.bottom + 8),
               },
             ]}
           >
-            <View style={styles.sheetHandle} />
+            <View style={[styles.sheetHandle, dialog.handle]} />
             <Text style={styles.sheetTitle}>Import notes</Text>
             <ScrollView
               style={styles.sheetScroll}
@@ -3286,7 +3483,7 @@ export default function HomeScreen({ navigation, route }) {
         onCommentsChanged={loadEntries}
         onPromoteToThreadCompose={({ originEntryId, newEntryId, originTitle }) => {
           setEntryCommentsFor(null);
-          navigation.navigate('ThreadComposer', {
+          openDetail('ThreadComposer', {
             threadId: null,
             prefilledEntryIds: [originEntryId, newEntryId],
             prefillName: `(From:) ${originTitle || 'Entry'}`,
@@ -3331,6 +3528,7 @@ export default function HomeScreen({ navigation, route }) {
         <Pressable
           style={[
             styles.sheetBackdrop,
+            dialog.backdrop,
             keyboardInset > 0 && { paddingBottom: keyboardInset },
           ]}
           onPress={() => setFiltersOpen(false)}
@@ -3338,6 +3536,7 @@ export default function HomeScreen({ navigation, route }) {
           <Pressable
             style={[
               styles.sheet,
+              dialog.sheet,
               { maxHeight: sheetMaxHeight },
               keyboardInset === 0 && {
                 paddingBottom: Math.max(20, insets.bottom + 8),
@@ -3345,7 +3544,7 @@ export default function HomeScreen({ navigation, route }) {
             ]}
             onPress={() => {}}
           >
-            <View style={styles.sheetHandle} />
+            <View style={[styles.sheetHandle, dialog.handle]} />
             <Text style={styles.sheetTitle}>Filters</Text>
             <Text style={styles.sheetHint}>
               Filter entries by bead, by connection and by capture type.
@@ -3465,7 +3664,12 @@ export default function HomeScreen({ navigation, route }) {
 
               <Text style={styles.facetLabel}>Shape</Text>
               <View style={styles.facetWrap}>
-                {ACTION_TYPES.map((t) => {
+                {/* An imported bead that is in the filter has a cell too, so
+                    that the user can see it and remove it. */}
+                {[
+                  ...ACTION_TYPES,
+                  ...shapeFilter.filter(isArtShape).map((shape) => ({ shape })),
+                ].map((t) => {
                   const on = shapeFilter.includes(t.shape);
                   return (
                     <TouchableOpacity
@@ -3473,7 +3677,7 @@ export default function HomeScreen({ navigation, route }) {
                       style={[styles.facetItem, on && styles.facetItemOn]}
                       onPress={() => toggleShape(t.shape)}
                       activeOpacity={0.7}
-                      accessibilityLabel={`${SHAPE_GEOMETRY[t.shape] || t.shape}${on ? ', selected' : ''}`}
+                      accessibilityLabel={`${SHAPE_GEOMETRY[t.shape] || artLabel(t.shape)}${on ? ', selected' : ''}`}
                     >
                       <BeadView
                         bead={{
@@ -3707,6 +3911,24 @@ export default function HomeScreen({ navigation, route }) {
               />
               <Text style={styles.overflowItemText}>Import notes…</Text>
             </TouchableOpacity>
+            {/* A wide layout has this entry in the side menu. */}
+            {wide ? null : (
+              <TouchableOpacity
+                style={styles.overflowItem}
+                onPress={() => {
+                  setOverflowMenuVisible(false);
+                  openDetail('Collection');
+                }}
+                accessibilityRole="button"
+              >
+                <Ionicons
+                  name="albums-outline"
+                  size={18}
+                  color={colors.primary}
+                />
+                <Text style={styles.overflowItemText}>Collection</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               style={styles.overflowItem}
               onPress={() => {
@@ -3721,20 +3943,23 @@ export default function HomeScreen({ navigation, route }) {
               />
               <Text style={styles.overflowItemText}>Lock app</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.overflowItem}
-              onPress={() => {
-                setOverflowMenuVisible(false);
-                navigation.navigate('Settings');
-              }}
-            >
-              <Ionicons
-                name="settings-outline"
-                size={18}
-                color={colors.primary}
-              />
-              <Text style={styles.overflowItemText}>Settings</Text>
-            </TouchableOpacity>
+            {/* A wide layout has this entry in the side menu. */}
+            {wide ? null : (
+              <TouchableOpacity
+                style={styles.overflowItem}
+                onPress={() => {
+                  setOverflowMenuVisible(false);
+                  openDetail('Settings');
+                }}
+              >
+                <Ionicons
+                  name="settings-outline"
+                  size={18}
+                  color={colors.primary}
+                />
+                <Text style={styles.overflowItemText}>Settings</Text>
+              </TouchableOpacity>
+            )}
             </Pressable>
           </View>
         </Pressable>
@@ -3758,20 +3983,20 @@ export default function HomeScreen({ navigation, route }) {
           onPress={() => setBannersOpen(false)}
         >
           <View
-            style={[styles.notifAnchor, { top: bellAnchor.top }]}
+            style={[styles.notifAnchor, { top: bellAnchor.top, left: notifLeft, right: notifRight }]}
             pointerEvents="box-none"
           >
             <View
               style={[
                 styles.notifTail,
-                { marginLeft: Math.max(0, bellAnchor.iconCenterX - 18) },
+                { marginLeft: Math.max(0, bellAnchor.iconCenterX - 6 - notifLeft) },
               ]}
             />
             <Pressable style={styles.notifCard} onPress={() => {}}>
               <ScrollView
                 style={{
                   maxHeight:
-                    Dimensions.get('window').height - bellAnchor.top - 24,
+                    windowHeight - bellAnchor.top - 24,
                 }}
                 contentContainerStyle={styles.notifScrollContent}
                 showsVerticalScrollIndicator
@@ -3841,6 +4066,7 @@ const SwipeableEntryRow = React.memo(function SwipeableEntryRow({
   inlineComments,
   selectMode = false,
   selected = false,
+  current = false,
   onSelectToggle,
 }) {
   const ref = React.useRef(null);
@@ -3937,6 +4163,7 @@ const SwipeableEntryRow = React.memo(function SwipeableEntryRow({
     >
       <EntryCard
         entry={entry}
+        current={current}
         onPress={onPress}
         onLongPress={onLongPress}
         onBeadLongPress={onBeadLongPress}
@@ -3948,6 +4175,7 @@ const SwipeableEntryRow = React.memo(function SwipeableEntryRow({
 }, (a, b) =>
   a.entry === b.entry &&
   a.selected === b.selected &&
+  a.current === b.current &&
   a.selectMode === b.selectMode &&
   a.inlineComments === b.inlineComments &&
   a.colors === b.colors &&
@@ -4142,12 +4370,23 @@ function CommentReminderBanner({ comment, styles, colors, onTap, onDismiss }) {
 const makeStyles = (colors) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
+    containerWide: { flexDirection: 'row' },
+    listPane: { flex: 1 },
+    listPaneWide: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', overflow: 'hidden' },
+    listPaneBorder: {
+      borderRightWidth: StyleSheet.hairlineWidth,
+      borderRightColor: colors.border,
+    },
+    // Not `display: none`: the list would lose its scroll position.
+    listPaneCovered: Platform.OS === 'web' ? { visibility: 'hidden' } : { opacity: 0 },
+    emptyPane: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+    emptyPaneText: { color: colors.textMuted, fontSize: 15 },
     header: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
       paddingHorizontal: 20,
-      paddingTop: 60,
+      paddingTop: Platform.OS === 'web' ? WEB_TOP : 60,
       paddingBottom: 12,
     },
     headerLeft: {
@@ -4190,7 +4429,7 @@ const makeStyles = (colors) =>
     // ── Title + description on top, segmented-control view-switcher below ──
     headerCol: {
       paddingHorizontal: 20,
-      paddingTop: 58,
+      paddingTop: Platform.OS === 'web' ? WEB_TOP : 58,
       paddingBottom: 10,
     },
     headerTopRow: {

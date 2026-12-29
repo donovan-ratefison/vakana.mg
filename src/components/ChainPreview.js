@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { MOOD_BY_KEY } from '../beads/types';
+import { drawnShape, isArtShape } from '../beads/art';
 import BeadView from './BeadView';
 
 // Lightweight bead-chain preview for list cards.
@@ -17,6 +18,9 @@ import BeadView from './BeadView';
 // They are imperceptible at preview size and the expensive part. `ThreadDetail`
 // and the non-lazy callers keep the full `BeadChain`. Bounded by the
 // lazy load + memo + virtualization, so only ~visible cards ever draw.
+//
+// A collected bead is an image with clear margins: BeadView draws it, and the
+// thread goes on behind it so that the bead does not float.
 //
 // `items` is the shape `buildChainItems` produces:
 //   [{ key, bead: { shape, pattern, mood, glyph }, faded, marked }]
@@ -54,7 +58,8 @@ export default function ChainPreview({ items = [], beadSize = 18 }) {
     <View style={[styles.wrap, { rowGap: gap }]}>
       {items.map((it, i) => {
         const bead = it?.bead || {};
-        const shape = bead.shape;
+        const shape = drawnShape(bead.shape);
+        const isArt = isArtShape(shape);
         const moodInfo = MOOD_BY_KEY[bead.mood] || MOOD_BY_KEY.slate;
         const isPoly = shape === 'decagon' || shape === 'flower';
         return (
@@ -67,7 +72,24 @@ export default function ChainPreview({ items = [], beadSize = 18 }) {
                 ]}
               />
             ) : null}
-            {isPoly ? (
+            {isArt ? (
+              <View>
+                <View
+                  style={[
+                    styles.connector,
+                    styles.behind,
+                    { top: beadSize / 2 - 1, width: beadSize, opacity: it.faded ? 0.45 : 1 },
+                  ]}
+                />
+                <BeadView
+                  bead={bead}
+                  size={beadSize}
+                  faded={it.faded}
+                  marked={it.marked}
+                  cordDrop={0}
+                />
+              </View>
+            ) : isPoly ? (
               <BeadView
                 bead={{
                   shape,
@@ -129,4 +151,5 @@ const styles = StyleSheet.create({
     backgroundColor: GOLD,
     alignSelf: 'center',
   },
+  behind: { position: 'absolute', left: 0 },
 });

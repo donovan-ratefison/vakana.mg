@@ -26,6 +26,7 @@ Tests and lint:
 
 ```
 npm start          # expo start (dev server + QR)
+npm run go         # expo start --go, with the Expo Go replacements
 npm run android    # expo start --android
 npm run ios        # expo start --ios
 npm run web        # expo start --web
@@ -35,6 +36,18 @@ npm run prerelease # expo-doctor && npm test
 ```
 
 There is no `typecheck` script. The project is plain JavaScript (no TypeScript).
+
+## Expo Go (`npm run go`)
+
+Expo Go for SDK 54 has reanimated 4 and the New Architecture, and it has no zip module. The app uses reanimated 3 and the old architecture. Thus `npm run go` sets `VAKANA_EXPO_GO=1`, and `metro.config.js` replaces three modules with small files in `src/go/`:
+
+- `react-native-reanimated`: an empty module. `react-native-gesture-handler` then uses its own implementation.
+- `react-native-keyboard-controller`: only `KeyboardProvider` and `KeyboardEvents`, from the `Keyboard` events of React Native. The position of the undo bar is not exact.
+- `react-native-zip-archive`: backup and restore give an error message.
+
+If `App.js` or `hooks/useKeyboardHeight.js` uses a new function of the keyboard module, add it to `src/go/keyboardController.js`. The two modes have different Metro caches. The web build and the native builds do not use these files.
+
+`VAKANA_TEST=1` (`app.config.js`) gives the app the name "Vakana Test" and the id `mg.vakana.test`. This app installs next to the real app and has its own data.
 
 ## Boot sequence (`App.js`)
 
@@ -60,6 +73,7 @@ Tables:
 - `entry_thread_links`: entry → thread cross-references (the "Mentions" section in the entry editor). The table name keeps "links" for legacy reasons. The user-facing term is "Mentions".
 - `thread_collections`: named buckets for threads.
 - `thread_collection_links`: many-to-many junction (`thread_id` × `collection_id`), composite PK, `ON DELETE CASCADE` on the two sides. This table is **authoritative**. The app does not read the legacy `threads.collection_id` column.
+- `bead_lots` / `collected_beads` / `bead_lot_items`: the Collection, beads imported from `.vakana` files. The image is in the row as text. See `bead-collection.md`.
 - `comments`: polymorphic comments (`parent_kind ∈ {entry, thread, reminder}`). There is no FK because the target table varies. `removeCommentsForParent` does the cleanup. The table has `remind_at` / `notification_id` / `reminded_at` for comment-reminders.
 
 The database stores photos and voice notes as **URIs into the app-owned attachment store** (`documentDirectory/attachments/<vaultId>/photos|voice/`). Each capture path copies the cache file of the picker or recorder into the store through `services/mediaStore.js` (`persistMediaUri`). The copy occurs before the URI goes into the DB, because the OS and cleaner apps delete cache files. A startup pass (`rescueAndSweepMedia`, started from `App.js`) does two tasks:

@@ -5,7 +5,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   Modal,
-  Dimensions,
+  useWindowDimensions,
   FlatList,
   StatusBar,
   Platform,
@@ -16,7 +16,7 @@ import MediaImage from './MediaImage';
 export default function PhotoViewer({ photos, initialIndex, visible, onClose }) {
   const listRef = useRef(null);
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
-  const { width, height } = Dimensions.get('window');
+  const { width, height } = useWindowDimensions();
 
   useEffect(() => {
     if (visible) setCurrentIndex(initialIndex);
@@ -28,6 +28,12 @@ export default function PhotoViewer({ photos, initialIndex, visible, onClose }) 
       listRef.current?.scrollToOffset({ offset: initialIndex * width, animated: false });
     }, 0);
   };
+
+  // The pages have the width of the window: keep the photo after a resize.
+  useEffect(() => {
+    listRef.current?.scrollToOffset({ offset: currentIndex * width, animated: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new width only
+  }, [width]);
 
   const onMomentumScrollEnd = (e) => {
     const idx = Math.round(e.nativeEvent.contentOffset.x / width);

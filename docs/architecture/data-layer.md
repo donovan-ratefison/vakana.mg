@@ -62,7 +62,7 @@ test).
 | `date` | TEXT NOT NULL | A `YYYY-MM-DD` string, *not* a timestamp. The calendar groups entries by this column. |
 | `created_at` | TEXT | SQLite `datetime('now')`, UTC. |
 | `updated_at` | TEXT | UTC. Each editor save updates it. |
-| `bead_shape` | TEXT (nullable) | One of `square`, `round`, `oval`, `lozenge`, `bar`, `dot`. NULL means "no bead". |
+| `bead_shape` | TEXT (nullable) | One of the shapes of `ACTION_TYPES` (`src/beads/types.js`), or `vk:<id>` for a collected bead (`bead-collection.md`). NULL means "no bead". |
 | `bead_pattern` | TEXT (nullable) | One of the keys in `PATTERNS` (`src/beads/types.js:18`). |
 | `bead_mood` | TEXT (nullable) | One of the keys in `MOODS`. |
 | `bead_glyph` | TEXT (nullable) | A label or emoji of 8 characters maximum. |
@@ -281,6 +281,12 @@ Two places use the presets, through the same *pre-fill* mechanic:
 
 Encode and retrieve are the same primitive in opposite directions. The user can create
 and delete presets only in `BeadComposer`. The filter sheet only reads the presets.
+
+### `bead_lots`, `collected_beads`, `bead_lot_items`: the Collection
+
+These tables hold the beads that the user imports from `.vakana` files. See
+`bead-collection.md`. All reads and writes go through
+`src/services/beadCollection.js`.
 
 ## Migration shims
 

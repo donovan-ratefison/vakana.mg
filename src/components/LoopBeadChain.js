@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import BeadView from './BeadView';
+import { getArt, isPendantArt } from '../beads/art';
 import ThreadLine from './ThreadLine';
 import { useTheme } from '../theme';
 
 // The vakana clasped shut: the bead chain laid around an ellipse, like a
 // necklace or bracelet. This is NOT a second bead renderer: every bead is a
-// reused `BeadView`, every connector a reused `ThreadLine` chord (the same
+// reused `BeadView`, every connector a reused `ThreadLine` (the same
 // pure-RN, no-SVG technique BeadChain uses for its U-turns). Only the *path*
 // changes: line -> ellipse.
 //
@@ -52,12 +53,17 @@ function solveRyForPerimeter(rx, targetP, minRy, maxRy) {
   return (lo + hi) / 2;
 }
 
+// [x, y] for an imported bead that the thread goes through, else null.
+function holeOf(item) {
+  const art = getArt(item?.bead?.shape);
+  return art && !isPendantArt(art) ? art.hole : null;
+}
+
 export default function LoopBeadChain({
   items,
   beadSize = 36,
   connectorColor,
   capColor,
-  stripeColor = 'rgba(150, 110, 40, 0.55)',
   jointColor = JOINT_COLOR_DEFAULT,
   stroke = 4,
   closed = false,
@@ -209,41 +215,50 @@ export default function LoopBeadChain({
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   }, [geom, closed, n]);
 
+  // The cord from bead i to bead j, behind both: from edge to edge of the
+  // imported beads, from center to center of the other ones. It bends out as
+  // the ellipse does, so that the loop is round.
+  const renderLink = ([i, j]) => {
+    const at = (index, along) => {
+      const { x, y, deg } = geom.nodes[index];
+      const a = (deg * Math.PI) / 180;
+      return { x: x + along * geom.bead * Math.cos(a), y: y + along * geom.bead * Math.sin(a) };
+    };
+    const hole = holeOf(list[i]);
+    const p = at(i, hole ? hole[0] - 0.56 : 0);
+    const next = holeOf(list[j]);
+    const q = at(j, next ? 0.56 - next[0] : 0);
+    const length = Math.hypot(q.x - p.x, q.y - p.y);
+    const angle = (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI;
+    return (
+      <View
+        key={`lnk-${i}`}
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          left: (p.x + q.x) / 2 - length / 2,
+          top: (p.y + q.y) / 2 - stroke / 2,
+          width: length,
+          height: stroke,
+          transform: [{ rotate: `${angle}deg` }],
+        }}
+      >
+        <ThreadLine
+          width={length}
+          height={stroke}
+          color={connectorColor}
+          sag={-(length * length) / (4 * (geom.rx + geom.ry))}
+        />
+      </View>
+    );
+  };
+
   return (
     <View
       style={[styles.wrap, geom ? { height: geom.height } : { height: 1 }]}
       onLayout={(e) => setW(e.nativeEvent.layout.width)}
     >
-      {geom
-        ? geom.links.map(([i, j], idx) => {
-            const p = geom.nodes[i];
-            const q = geom.nodes[j];
-            const dx = q.x - p.x;
-            const dy = q.y - p.y;
-            const length = Math.hypot(dx, dy);
-            const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-            return (
-              <View
-                key={`lnk-${idx}`}
-                style={{
-                  position: 'absolute',
-                  left: (p.x + q.x) / 2 - length / 2,
-                  top: (p.y + q.y) / 2 - stroke / 2,
-                  width: length,
-                  height: stroke,
-                  transform: [{ rotate: `${angle}deg` }],
-                }}
-              >
-                <ThreadLine
-                  width={length}
-                  height={stroke}
-                  color={connectorColor}
-                  stripeColor={stripeColor}
-                />
-              </View>
-            );
-          })
-        : null}
+      {geom ? geom.links.map(renderLink) : null}
 
       {geom
         ? list.map((it, i) => {
@@ -257,8 +272,10 @@ export default function LoopBeadChain({
                 faded={it.faded}
                 marked={isMarked}
                 hasComments={it.hasComments}
+                cordDrop={0}
               />
             );
+            const pendant = isPendantArt(getArt(it.bead?.shape));
             return (
               // BeadView's container is NOT sz×sz for every shape:
               // sizeOf() makes oval 1.4·sz wide, bar 1.6·sz, dot 0.6·sz
@@ -277,7 +294,8 @@ export default function LoopBeadChain({
                   height: sz,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  transform: [{ rotate: `${node.deg}deg` }],
+                  // A pendant hangs down at any place of the loop.
+                  transform: [{ rotate: `${pendant ? 0 : node.deg}deg` }],
                 }}
               >
                 {!it.onTap && !it.onLongPress ? (

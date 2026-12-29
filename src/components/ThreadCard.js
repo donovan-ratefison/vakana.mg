@@ -52,6 +52,7 @@ export async function loadThreadPreview(db, threadId) {
 
 function ThreadCard({
   thread,
+  current = false, // open in the detail pane
   onPress,
   onLongPress,
   onRemove,
@@ -118,7 +119,8 @@ function ThreadCard({
 
   return (
     <TouchableOpacity
-      style={[styles.row, dimmed && styles.rowDimmed]}
+      style={[styles.row, current && styles.current, dimmed && styles.rowDimmed]}
+      accessibilityState={{ selected: current }}
       onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={350}
@@ -251,6 +253,7 @@ const makeStyles = (colors) =>
       borderBottomWidth: 1,
       borderBottomColor: colors.border,
     },
+    current: { backgroundColor: colors.surface },
     rowDimmed: {
       opacity: 0.45,
     },

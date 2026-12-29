@@ -7,6 +7,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import BeadView, { beadOuterWidth } from './BeadView';
+import ThreadLine from './ThreadLine';
+import { artLabel, drawnShape, getArt, isArtShape, isPendantArt } from '../beads/art';
 import { loadComments, PARENT_ENTRY } from '../services/comments';
 import { useTheme } from '../theme';
 import { isPrivate, MASKED_TITLE } from '../utils/privacy';
@@ -21,7 +23,7 @@ const ROW_HEIGHT = 46;
 const BEAD_SIZE = 28;
 const BEAD_COL_LEFT = 20;
 const BEAD_CENTER_X = BEAD_COL_LEFT + BEAD_SIZE / 2;
-const CONNECTOR_WIDTH = 2;
+const CONNECTOR_WIDTH = 3;
 const TAIL_SIZE = 10;
 const BUBBLE_LEFT = BEAD_COL_LEFT + BEAD_SIZE + 14;
 // Where the pendant tag sits when a bead carries a sectionLabel. A
@@ -86,14 +88,33 @@ export default function VerticalBeadChain({
       {items.map((item, i) => {
         const isFirst = i === 0;
         const isLast = i === items.length - 1;
+        const shape = drawnShape(item.bead?.shape || 'round');
+        // The image of a collected bead has clear margins: the thread goes on
+        // behind it, to the center of the row.
+        const isArt = isArtShape(shape);
+        // A pendant hangs down, also on this thread. Its hole is on the thread.
+        const turned = isArt && getArt(shape).hole && !isPendantArt(getArt(shape));
+        const name = artLabel(item.bead?.shape);
         const showPendant = !!item.sectionLabel && item.key !== expandedKey;
         return (
           <View key={item.key} style={styles.row}>
             {!isFirst ? (
-              <View style={[styles.connector, styles.connectorTop]} />
+              <ThreadLine
+                vertical
+                width={CONNECTOR_WIDTH}
+                height={isArt ? ROW_HEIGHT / 2 : (ROW_HEIGHT - BEAD_SIZE) / 2}
+                color={colors.borderStrong}
+                style={[styles.connector, styles.connectorTop]}
+              />
             ) : null}
             {!isLast ? (
-              <View style={[styles.connector, styles.connectorBottom]} />
+              <ThreadLine
+                vertical
+                width={CONNECTOR_WIDTH}
+                height={isArt ? ROW_HEIGHT / 2 : (ROW_HEIGHT - BEAD_SIZE) / 2}
+                color={colors.borderStrong}
+                style={[styles.connector, styles.connectorBottom]}
+              />
             ) : null}
             {(() => {
               // Center each bead's container on the connector column
@@ -102,7 +123,7 @@ export default function VerticalBeadChain({
               // this offset they anchor to the connector's left edge
               // instead of sitting visually on it. Touch target stays
               // at least BEAD_SIZE wide so dots are still tappable.
-              const outerW = beadOuterWidth(item.bead?.shape || 'round', BEAD_SIZE);
+              const outerW = beadOuterWidth(shape, BEAD_SIZE);
               const wrapW = Math.max(BEAD_SIZE, outerW);
               return (
                 <TouchableOpacity
@@ -118,10 +139,9 @@ export default function VerticalBeadChain({
                     { left: BEAD_CENTER_X - wrapW / 2, width: wrapW },
                   ]}
                   activeOpacity={0.7}
-                  accessibilityLabel={`Bead ${i + 1} of ${items.length}. Tap to ${item.key === expandedKey ? 'close' : 'preview'}.`}
+                  accessibilityLabel={`Bead ${i + 1} of ${items.length}${name ? `, ${name}` : ''}. Tap to ${item.key === expandedKey ? 'close' : 'preview'}.`}
                 >
-                  {item.bead?.shape === 'bar' ||
-                  item.bead?.shape === 'oval' ? (
+                  {shape === 'bar' || shape === 'oval' || turned ? (
                     // bar/oval are drawn wide (long axis horizontal); in
                     // the vertical chain that runs *across* the thread
                     // (bar also leaves a connector gap above/below).
@@ -147,6 +167,7 @@ export default function VerticalBeadChain({
                       bead={item.bead}
                       size={BEAD_SIZE}
                       marked={!!item.sectionLabel}
+                      cordDrop={0}
                       hasComments={!!item.hasComments}
                     />
                   )}
@@ -364,17 +385,13 @@ const makeStyles = (colors) =>
     },
     connector: {
       position: 'absolute',
-      width: CONNECTOR_WIDTH,
       left: BEAD_CENTER_X - CONNECTOR_WIDTH / 2,
-      backgroundColor: colors.borderStrong,
     },
     connectorTop: {
       top: 0,
-      height: ROW_HEIGHT / 2 - BEAD_SIZE / 2,
     },
     connectorBottom: {
       bottom: 0,
-      height: ROW_HEIGHT / 2 - BEAD_SIZE / 2,
     },
     beadWrap: {
       // left + width are set per-row to keep each bead's visual center

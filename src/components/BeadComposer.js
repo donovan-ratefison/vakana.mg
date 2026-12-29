@@ -13,6 +13,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import BeadView from './BeadView';
+import CollectionBeadTab from './CollectionBeadTab';
+import { isArtShape } from '../beads/art';
 import {
   ACTION_TYPES,
   SHAPE_GEOMETRY,
@@ -31,6 +33,7 @@ import {
 import { useKeyboardInset } from '../hooks/useKeyboardHeight';
 import { hapticPlace } from '../utils/haptics';
 import { useTheme } from '../theme';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 
 // Shapes carry NO prescribed meaning: Vakana is a personal encoding
 // system, not a fixed taxonomy. We don't render "Task / Encounter / …";
@@ -72,11 +75,13 @@ export default function BeadComposer({
   onSave,
   onRemove,
   onCancel,
+  onOpenCollection, // see CollectionBeadTab
 }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   // Keeps Remove/Done above a 3-button Android nav bar (edge-to-edge modal).
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
   const keyboardInset = useKeyboardInset();
 
   const [shape, setShape] = useState(DEFAULT_BEAD.shape);
@@ -106,14 +111,12 @@ export default function BeadComposer({
   // collapsed Pick isn't blind, without fabricating a phantom default
   // bead when nothing is chosen yet.
   const [hasPicked, setHasPicked] = useState(false);
+  // 'mine' (Pick + Compose) or 'collection' (imported beads). Hidden in
+  // Reshape mode.
+  const [tab, setTab] = useState('mine');
 
-  // Suppresses the auto-save that would otherwise fire from the four state
-  // setters used to populate the form when the sheet first opens.
-  const justOpenedRef = useRef(false);
   // Reshape mode edits a *saved bead globally*, not this entry's bead. So
-  // the live-commit must be hard-gated while it's active (read from a ref
-  // so the effect's deps don't grow). Set synchronously before the setters
-  // that load the preset into the form.
+  // `change` must not commit while it's active.
   const reshapeRef = useRef(false);
   // Captures the latest onSave / initial / defaultGlyph so the open-reset
   // effect can key on `visible` alone (it must NOT re-run when our own
@@ -150,7 +153,6 @@ export default function BeadComposer({
   useEffect(() => {
     if (!visible) return;
     const initialBead = initialRef.current;
-    justOpenedRef.current = true;
     const base = initialBead || DEFAULT_BEAD;
     setShape(base.shape || DEFAULT_BEAD.shape);
     setPattern(base.pattern || DEFAULT_BEAD.pattern);
@@ -168,46 +170,56 @@ export default function BeadComposer({
     // show what's set, and you open the composer only to tweak.
     setComposing(false);
     setHasPicked(Boolean(initialBead));
+    setTab(isArtShape(base.shape) ? 'collection' : 'mine');
     loadPresets();
   }, [visible]);
 
-  // Live-commit on every attribute change. The parent's auto-save then
-  // debounces and persists. Skip the very first run after the sheet opens
-  // (state was just set from `initial`) and stay fully silent in Reshape
-  // mode (those edits target a saved bead, not this entry).
-  useEffect(() => {
-    if (!visible) return;
-    if (justOpenedRef.current) {
-      justOpenedRef.current = false;
-      return;
-    }
+  // Every choice of the user goes through here, and only a choice does: the
+  // values that fill the form when the sheet opens are never committed. The
+  // parent's auto-save then debounces and persists. Silent in Reshape mode
+  // (those edits target a saved bead, not this entry).
+  const change = (facets) => {
+    const next = { shape, pattern, mood, glyph, ...facets };
+    setShape(next.shape);
+    setPattern(next.pattern);
+    setMood(next.mood);
+    setGlyph(next.glyph);
     if (reshapeRef.current) return;
-    if (!shape) return;
-    onSaveRef.current({ shape, pattern, mood, glyph });
-  }, [shape, pattern, mood, glyph, visible]);
+    setHasPicked(true);
+    onSaveRef.current(next);
+  };
 
   // Pre-fills, never stamps (S14's original load-bearing rule, retained).
   // Tapping a saved bead loads its four facets into the composer and
   // reveals it so the user can tweak before committing. It never closes
-  // the sheet under them. Routing through the four setters lets the
-  // existing live-commit effect persist it a beat later (the app has no
-  // manual Save anywhere: everything is autosave + a manual *Done* that
-  // only closes); the sheet deliberately stays open.
+  // the sheet under them. `change` commits it (the app has no manual Save
+  // anywhere: everything is autosave + a manual *Done* that only closes);
+  // the sheet deliberately stays open.
   const pickPreset = (p) => {
-    setHasPicked(true);
-    setShape(p.shape || DEFAULT_BEAD.shape);
-    setPattern(p.pattern || DEFAULT_BEAD.pattern);
-    setMood(p.mood || DEFAULT_BEAD.mood);
-    setGlyph(p.glyph || '');
+    change({
+      shape: p.shape || DEFAULT_BEAD.shape,
+      pattern: p.pattern || DEFAULT_BEAD.pattern,
+      mood: p.mood || DEFAULT_BEAD.mood,
+      glyph: p.glyph || '',
+    });
     touchBeadPreset(p.id); // fire-and-forget; reorders on next open
-    // Stays collapsed on purpose: the live-commit effect persists it, the
+    // Stays collapsed on purpose: the live-commit persists it, the
     // preview + selected chip confirm it, and *Done* closes. Expand only
     // to tweak.
   };
 
+  // An imported bead has a fixed look and never a glyph.
+  const pickCollected = ({ bead }) => change({ ...bead, glyph: '' });
+
+  // A pattern, a mood or a glyph cannot apply to an imported bead: the first
+  // change makes a normal bead again.
+  const changeFacet = (facets) =>
+    change(isArtShape(shape) ? { shape: DEFAULT_BEAD.shape, ...facets } : facets);
+
   const handleSavePreset = async () => {
     const name = presetName.trim();
     if (!name || !shape) return;
+    if (!hasSelection) change({}); // to name the bead is to choose it
     await createBeadPreset({ name, shape, pattern, mood, glyph });
     setPresetName('');
     setSavingPreset(false);
@@ -246,8 +258,6 @@ export default function BeadComposer({
   };
 
   const enterReshape = (p) => {
-    // Gate the live-save BEFORE the setters fire (the effect runs after
-    // this render; reshapeRef must already be true by then).
     reshapeRef.current = true;
     setReshapeTarget({
       presetId: p.id,
@@ -323,6 +333,8 @@ export default function BeadComposer({
   const previewBead = { shape, pattern, mood, glyph };
   const canSave = Boolean(shape);
   const inReshape = Boolean(reshapeTarget);
+  const isArt = isArtShape(shape);
+  const inCollection = !inReshape && tab === 'collection';
   // With zero presets there is nothing to pick, so the composer is the
   // only thing the sheet can show. Never let Pick collapse to an empty
   // sheet (e.g. after deleting the last saved bead while not composing).
@@ -331,6 +343,7 @@ export default function BeadComposer({
   // session): show the preview and the collapsed-Pick footer only then,
   // so a fresh entry with nothing chosen doesn't read as already-beaded.
   const hasSelection = Boolean(initial) || hasPicked;
+  const chosen = hasSelection || inReshape; // the facets show a real bead
   const reshapeDirty =
     inReshape &&
     (!sameBead(previewBead, reshapeTarget.from) ||
@@ -341,13 +354,10 @@ export default function BeadComposer({
     ? presets.filter((p) => (p.name || '').toLowerCase().includes(q))
     : presets;
 
+  // The bead is already committed live, and no choice means no bead: this
+  // just closes the sheet.
   const handleDone = () => {
-    if (!canSave) return;
-    hapticPlace(); // the bead settling onto the cord
-    // Don't .slice(): code-unit slicing corrupts multi-codepoint emoji (ZWJ sequences).
-    // The TextInput's maxLength already caps the input. The bead is already
-    // committed live; this just closes the sheet.
-    onSaveRef.current({ shape, pattern, mood, glyph });
+    if (hasSelection) hapticPlace(); // the bead settling onto the cord
     onCancel?.();
   };
 
@@ -357,11 +367,11 @@ export default function BeadComposer({
       <Text style={styles.sectionLabel}>Shape</Text>
       <View style={styles.typeRow}>
         {ACTION_TYPES.map((t) => {
-          const selected = t.shape === shape;
+          const selected = chosen && t.shape === shape;
           return (
             <TouchableOpacity
               key={t.shape}
-              onPress={() => setShape(t.shape)}
+              onPress={() => change({ shape: t.shape })}
               style={[styles.typeButton, selected && styles.typeButtonSelected]}
               accessibilityLabel={SHAPE_GEOMETRY[t.shape] || t.shape}
             >
@@ -377,11 +387,11 @@ export default function BeadComposer({
       <Text style={styles.sectionLabel}>Pattern</Text>
       <View style={styles.patternRow}>
         {PATTERNS.map((p) => {
-          const selected = p.key === pattern;
+          const selected = chosen && !isArt && p.key === pattern;
           return (
             <TouchableOpacity
               key={p.key}
-              onPress={() => setPattern(p.key)}
+              onPress={() => changeFacet({ pattern: p.key })}
               style={[styles.swatch, selected && styles.swatchSelected]}
               accessibilityLabel={p.label}
             >
@@ -397,11 +407,11 @@ export default function BeadComposer({
       <Text style={styles.sectionLabel}>Mood</Text>
       <View style={styles.moodRow}>
         {MOODS.map((m) => {
-          const selected = m.key === mood;
+          const selected = chosen && !isArt && m.key === mood;
           return (
             <TouchableOpacity
               key={m.key}
-              onPress={() => setMood(m.key)}
+              onPress={() => changeFacet({ mood: m.key })}
               style={[
                 styles.moodDot,
                 { backgroundColor: m.color },
@@ -418,7 +428,7 @@ export default function BeadComposer({
         <TextInput
           style={styles.glyphInput}
           value={glyph}
-          onChangeText={setGlyph}
+          onChangeText={(value) => changeFacet({ glyph: value })}
           placeholder={defaultGlyph || 'Aa'}
           placeholderTextColor={colors.textFaint}
           maxLength={8}
@@ -427,7 +437,7 @@ export default function BeadComposer({
         />
         {glyph.length > 0 ? (
           <TouchableOpacity
-            onPress={() => setGlyph('')}
+            onPress={() => change({ glyph: '' })}
             style={styles.glyphClear}
             hitSlop={8}
             accessibilityLabel="Clear glyph"
@@ -447,7 +457,7 @@ export default function BeadComposer({
       onRequestClose={onCancel}
     >
       <View
-        style={[styles.backdrop, keyboardInset > 0 && { paddingBottom: keyboardInset }]}
+        style={[styles.backdrop, dialog.backdrop, keyboardInset > 0 && { paddingBottom: keyboardInset }]}
       >
         {/* Tap-to-dismiss lives ONLY in the dim strip above the sheet.
             Wrapping the ScrollView in a Pressable (the old pattern) made
@@ -456,12 +466,72 @@ export default function BeadComposer({
             empty space. A sibling dismiss area + a plain View sheet keeps
             tap-outside-to-close while letting the scroll work anywhere. */}
         <Pressable
-          style={styles.backdropDismiss}
+          style={[styles.backdropDismiss, dialog.dismiss]}
           onPress={onCancel}
           accessibilityRole="button"
           accessibilityLabel="Close"
         />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, dialog.sheet]}>
+          {inReshape ? null : (
+            <View style={styles.tabs} accessibilityRole="tablist">
+              {[
+                ['mine', 'My beads'],
+                ['collection', 'Collection'],
+              ].map(([key, label]) => (
+                <TouchableOpacity
+                  key={key}
+                  style={[styles.tab, tab === key && styles.tabSelected]}
+                  onPress={() => setTab(key)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: tab === key }}
+                >
+                  <Text
+                    style={[
+                      styles.tabText,
+                      tab === key && styles.tabTextSelected,
+                    ]}
+                  >
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+          {inCollection ? (
+            /* A FlatList must not be in the ScrollView of the other tab. */
+            <View
+              style={[styles.collection, { paddingBottom: 16 + insets.bottom }]}
+            >
+              {hasSelection && keyboardInset === 0 ? (
+                <View style={styles.previewWrap}>
+                  <BeadView bead={previewBead} size={64} />
+                </View>
+              ) : null}
+              <CollectionBeadTab
+                selectedShape={hasSelection ? shape : null}
+                onPick={pickCollected}
+                onOpenCollection={onOpenCollection}
+              />
+              <View style={[styles.footer, styles.collectionFooter]}>
+                {initial ? (
+                  <TouchableOpacity
+                    onPress={onRemove}
+                    style={[styles.btnDanger, styles.btnTall]}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.btnDangerText}>Remove</Text>
+                  </TouchableOpacity>
+                ) : null}
+                <TouchableOpacity
+                  onPress={onCancel}
+                  style={[styles.btnPrimary, styles.btnTall]}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.btnPrimaryText}>Done</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
           <ScrollView
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[
@@ -515,7 +585,7 @@ export default function BeadComposer({
               /* ---------- Pick (body) + Compose (accordion) ---------- */
               <>
                 {showCompose || hasSelection ? (
-                  <View style={styles.previewWrap}>
+                  <View style={[styles.previewWrap, !hasSelection && styles.previewDraft]}>
                     <BeadView bead={previewBead} size={64} />
                   </View>
                 ) : null}
@@ -651,6 +721,8 @@ export default function BeadComposer({
                   <>
                     {renderFacets()}
 
+                    {/* An imported bead is already in the Collection. */}
+                    {isArt ? null : (
                     <View style={styles.presetSaveBlock}>
                       {savingPreset ? (
                         <View style={styles.presetNameRow}>
@@ -698,6 +770,7 @@ export default function BeadComposer({
                         </TouchableOpacity>
                       )}
                     </View>
+                    )}
 
                     <View style={styles.footer}>
                       {initial ? (
@@ -710,11 +783,7 @@ export default function BeadComposer({
                       ) : null}
                       <TouchableOpacity
                         onPress={handleDone}
-                        disabled={!canSave}
-                        style={[
-                          styles.btnPrimary,
-                          !canSave && styles.btnPrimaryDisabled,
-                        ]}
+                        style={styles.btnPrimary}
                       >
                         <Text style={styles.btnPrimaryText}>Done</Text>
                       </TouchableOpacity>
@@ -724,6 +793,7 @@ export default function BeadComposer({
               </>
             )}
           </ScrollView>
+          )}
         </View>
       </View>
     </Modal>
@@ -750,6 +820,27 @@ const makeStyles = (colors) =>
       borderWidth: 1,
       borderColor: colors.border,
     },
+    tabs: {
+      flexDirection: 'row',
+      marginHorizontal: 20,
+      marginTop: 16,
+      padding: 3,
+      borderRadius: 10,
+      backgroundColor: colors.surfaceMuted,
+    },
+    tab: {
+      flex: 1,
+      minHeight: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: 8,
+    },
+    tabSelected: { backgroundColor: colors.primary },
+    tabText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+    tabTextSelected: { color: colors.primaryOnPrimary },
+    collection: { flexShrink: 1, paddingTop: 12 },
+    collectionFooter: { marginTop: 8, paddingHorizontal: 20 },
+    btnTall: { minHeight: 44, justifyContent: 'center' },
     sheetContent: {
       padding: 20,
       paddingBottom: 32,
@@ -760,6 +851,8 @@ const makeStyles = (colors) =>
       paddingVertical: 16,
       minHeight: 90,
     },
+    // No choice yet: the preview is a start point, not the bead of the note.
+    previewDraft: { opacity: 0.4 },
     sectionLabel: {
       color: colors.textMuted,
       fontSize: 12,

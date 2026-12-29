@@ -8,7 +8,7 @@ import {
   Modal,
   FlatList,
   ScrollView,
-  Dimensions,
+  useWindowDimensions,
 } from 'react-native';
 import {
   PanGestureHandler,
@@ -16,6 +16,7 @@ import {
 } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme';
+import { useLayout } from '../hooks/useLayout';
 import { formatRule, formatProgress } from '../services/recurrence';
 import { isUserDayAnchor } from '../services/anchoredThreads';
 import BeadView from './BeadView';
@@ -257,7 +258,11 @@ function CalendarMonth({
     return set;
   }, [anchoredThreads]);
 
-  const screenWidth = Dimensions.get('window').width;
+  const { wide, listWidth: screenWidth } = useLayout();
+  // Square cells: a wide pane must keep room for the reminders (340: the
+  // headers above the grid, and three reminders below it).
+  const { height } = useWindowDimensions();
+  const maxWidth = wide ? Math.min(560, Math.max(320, ((height - 340) / 6) * 7)) : undefined;
   const slideX = useRef(new Animated.Value(0)).current;
   const animatingRef = useRef(false);
 
@@ -358,7 +363,7 @@ function CalendarMonth({
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { maxWidth }]}>
       <View style={styles.header}>
         <TouchableOpacity onPress={goPrev} hitSlop={10} style={styles.navBtn}>
           <Ionicons name="chevron-back" size={20} color={colors.primary} />
@@ -915,6 +920,8 @@ const makeStyles = (colors) =>
   StyleSheet.create({
     container: {
       flex: 1,
+      width: '100%',
+      alignSelf: 'center',
       paddingHorizontal: 16,
       paddingBottom: 12,
     },

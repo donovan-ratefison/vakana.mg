@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../theme';
+import { useLayout } from '../hooks/useLayout';
 import {
   isTutorialPresent,
   reloadTutorial,
@@ -35,6 +36,7 @@ const GUIDES = [
 
 export default function SettingsProTipsScreen({ navigation }) {
   const { colors } = useTheme();
+  const { wide } = useLayout();
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   const [present, setPresent] = useState(null); // null = loading
@@ -78,11 +80,11 @@ export default function SettingsProTipsScreen({ navigation }) {
         'Six sample notes and a closed thread are at the top of your journal. Go through the chain. Delete it when you are ready.',
         [
           { text: 'Stay here', style: 'cancel' },
-          { text: 'Go to journal', onPress: () => navigation.navigate('Home') },
+          { text: 'Go to journal', onPress: () => navigation.navigate('Home', undefined, { pop: wide }) },
         ]
       );
     });
-  }, [run, navigation]);
+  }, [run, navigation, wide]);
 
   const onReload = useCallback(() => {
     Alert.alert(
@@ -102,7 +104,7 @@ export default function SettingsProTipsScreen({ navigation }) {
                   { text: 'Stay here', style: 'cancel' },
                   {
                     text: 'Go to journal',
-                    onPress: () => navigation.navigate('Home'),
+                    onPress: () => navigation.navigate('Home', undefined, { pop: wide }),
                   },
                 ]
               );
@@ -110,7 +112,7 @@ export default function SettingsProTipsScreen({ navigation }) {
         },
       ]
     );
-  }, [run, navigation]);
+  }, [run, navigation, wide]);
 
   const onRemove = useCallback(() => {
     Alert.alert(

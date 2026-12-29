@@ -22,6 +22,7 @@ import { useKeyboardInset } from '../hooks/useKeyboardHeight';
 import { formatDateStr } from '../utils/dateString';
 import { resolveAnchorDay } from '../services/recurrence';
 import { useTheme } from '../theme';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Reusable bottom-sheet for creating *or editing* a scheduled reminder.
@@ -78,6 +79,7 @@ export default function ReminderFormSheet({
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
   const keyboardInset = useKeyboardInset();
 
   const isEdit = initial != null;
@@ -250,17 +252,18 @@ export default function ReminderFormSheet({
       onRequestClose={onClose}
     >
       <Pressable
-        style={[styles.backdrop, keyboardInset > 0 && { paddingBottom: keyboardInset }]}
+        style={[styles.backdrop, dialog.backdrop, keyboardInset > 0 && { paddingBottom: keyboardInset }]}
         onPress={onClose}
       >
         <Pressable
           style={[
             styles.sheet,
+            dialog.sheet,
             keyboardInset === 0 && { paddingBottom: insets.bottom },
           ]}
           onPress={() => {}}
         >
-            <View style={styles.handle} />
+            <View style={[styles.handle, dialog.handle]} />
             <ScrollView
               contentContainerStyle={styles.sheetContent}
               keyboardShouldPersistTaps="handled"

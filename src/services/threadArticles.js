@@ -15,6 +15,7 @@ import MarkdownIt from 'markdown-it';
 import JSZip from 'jszip';
 import { getDb } from '../database/db';
 import { chainSvgString } from '../beads/svgExport';
+import { artLabel } from '../beads/art';
 import { PARENT_ENTRY, PARENT_THREAD } from './comments';
 import { formatTimeLabel } from '../utils/dateString';
 import { writeExportFile, shareExportFile, saveExportFileToDevice } from './exportFile';
@@ -1062,7 +1063,7 @@ function threadColorForTemplate(template) {
 // simplified single-bead SVG inline to keep the file self-contained.
 function beadAvatarSvg(bead, fallbackColor) {
   const fill = fallbackColor || '#b89248';
-  const shape = bead?.shape || 'circle';
+  const shape = artLabel(bead?.shape) || bead?.shape || 'circle';
   const glyph = (bead?.glyph || '').slice(0, 2);
   // Generic round badge with the bead glyph inside. It works for all shapes
   // since we don't need full fidelity here.

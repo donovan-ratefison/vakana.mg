@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 import { loadCollectionThreadCounts } from '../services/collections';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardInset } from '../hooks/useKeyboardHeight';
@@ -44,6 +45,7 @@ export default function CollectionFilterSheet({
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
   const keyboardInset = useKeyboardInset();
 
   const [query, setQuery] = useState('');
@@ -79,6 +81,7 @@ export default function CollectionFilterSheet({
       <Pressable
         style={[
           styles.backdrop,
+          dialog.backdrop,
           keyboardInset > 0 && { paddingBottom: keyboardInset },
         ]}
         onPress={onClose}
@@ -86,13 +89,14 @@ export default function CollectionFilterSheet({
         <Pressable
           style={[
             styles.sheet,
+            dialog.sheet,
             keyboardInset === 0 && {
               paddingBottom: Math.max(16, insets.bottom + 8),
             },
           ]}
           onPress={() => {}}
         >
-          <View style={styles.handle} />
+          <View style={[styles.handle, dialog.handle]} />
           <Text style={styles.heading}>Filter by collection</Text>
 
           <View style={styles.searchRow}>

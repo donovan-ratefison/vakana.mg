@@ -49,6 +49,16 @@
       [contenteditable]:focus {
         outline: none;
       }
+      /* The outline stays inside: a list or a sheet clips what is outside. */
+      :focus-visible {
+        outline-offset: -2px;
+      }
+      /* A tint on each control under the mouse, for the light and the dark themes. The areas around a sheet are controls too: they get no tint. */
+      @media (hover: hover) {
+        [tabindex="0"]:hover:not([role="dialog"] :has([tabindex="0"]), [role="dialog"] [aria-label="Close"]) {
+          box-shadow: inset 0 0 0 100vmax rgba(128, 128, 128, 0.14);
+        }
+      }
     </style>
   </head>
 

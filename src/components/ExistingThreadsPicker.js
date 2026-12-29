@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { getDb } from '../database/db';
 import { useKeyboardInset } from '../hooks/useKeyboardHeight';
 import { useTheme } from '../theme';
+import { useSheetLayout } from '../hooks/useSheetLayout';
 import {
   addThreadToCollection,
   removeThreadFromCollection,
@@ -38,6 +39,7 @@ export default function ExistingThreadsPicker({
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
+  const dialog = useSheetLayout();
   const keyboardInset = useKeyboardInset();
 
   const [allThreads, setAllThreads] = useState([]);
@@ -107,17 +109,18 @@ export default function ExistingThreadsPicker({
       onRequestClose={onClose}
     >
       <Pressable
-        style={[styles.backdrop, keyboardInset > 0 && { paddingBottom: keyboardInset }]}
+        style={[styles.backdrop, dialog.backdrop, keyboardInset > 0 && { paddingBottom: keyboardInset }]}
         onPress={onClose}
       >
         <Pressable
           style={[
             styles.sheet,
+            dialog.sheet,
             keyboardInset === 0 && { paddingBottom: Math.max(16, insets.bottom + 8) },
           ]}
           onPress={() => {}}
         >
-            <View style={styles.handle} />
+            <View style={[styles.handle, dialog.handle]} />
             <Text style={styles.heading}>Add to collection</Text>
             <Text style={styles.subheading} numberOfLines={1}>
               {collection?.name || 'Collection'}

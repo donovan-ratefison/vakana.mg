@@ -28,8 +28,8 @@ dimensions, defined in `src/beads/types.js`:
 - **glyph** (free text, 8 characters maximum): letters, digits, or emoji.
 
 `DEFAULT_BEAD` (`beads/types.js:43-48`) is `{ shape: 'round', pattern: 'solid',
-mood: 'slate', glyph: '' }`. `BeadComposer` uses it when it opens for a new
-bead.
+mood: 'slate', glyph: '' }`. `BeadComposer` shows it as the start point
+of a new bead, and never saves it without a choice of the user.
 
 The DB stores the bead on `entries` as `bead_shape`, `bead_pattern`,
 `bead_mood`, `bead_glyph` (all nullable). `bead_shape IS NULL` ⇔ "no bead".
@@ -144,19 +144,15 @@ Layout pipeline:
    padding), so the loose tail reaches the screen edge. U-turns are in the
    *padding zone* on the side that connects.
 
-4. **U-turns** are absolutely-positioned siblings of the rows
-   (`BeadChain.js:87-103`). The `UTurn` component (`BeadChain.js:251-337`)
-   approximates a stadium-shaped curve as a polyline. Each quarter-arc has
-   `N=6` rotated `ThreadLine` segments. If the bbox height is more than
-   `2*radius`, an optional straight segment goes in the middle. The component
-   is pure RN, with no SVG. Each segment is a `ThreadLine`, so the curve keeps
-   the diagonal stripe pattern. `makeSeg` (`BeadChain.js:339-347`) computes
-   the center, the length and the angle from two endpoints.
+4. **U-turns** are absolutely-positioned siblings of the rows, and they come
+   before the rows, so the knots are over them. `UTurn` is one curve, a little
+   wider at the bottom, as a loose cord.
 
 5. **Joint dots** (`JointDot`, `BeadChain.js:228-245`). These are small filled
    circles between each bead and each connector. For lozenges,
    `shapeJointOverlap(...)` makes `marginRight` / `marginLeft` negative. Thus
-   the dot touches the real edge of the diamond.
+   the dot touches the real edge of the diamond. For an imported bead, the
+   dots go to the holes of the image.
 
 6. **Section pendants** (`BeadWithPendant`, `BeadChain.js`). An item can have
    `sectionLabel` (string → render the full price-tag pendant) and `marked`
@@ -206,48 +202,42 @@ Layout pipeline:
    boundary. The gold ring on the bead and the tag beside it are the only
    cues.
 
-### `ThreadLine` and `ThreadCap`
+### The cord: `Cord`, `ThreadLine` and `ThreadCap`
 
-`ThreadLine` (`src/components/ThreadLine.js`) is a horizontal colored bar. Thin
-rotated rectangles, absolutely positioned, lie over it as diagonal stripes.
-This gives the "twisted fiber" look. The width can be a fixed number or
-`flex: 1`. With `flex: 1`, `onLayout` reads the real width, and the stripes
-render again when the width is known.
+The cord looks like twisted silk, and it is not rigid. `src/beads/cord.js`
+(pure) has the geometry and the strokes. The screens and the SVG exports use
+the same functions.
 
-`ThreadCap` (`src/components/ThreadCap.js`) is the tail of a loose thread. It
-is a short `ThreadLine` stub and a quarter-arc curl. The curl is made from two
-adjacent borders and one border-radius. The curl cannot have stripes, because
-RN stripe overlays do not work on curves without SVG. Thus only the stub has
-the stripe pattern. The corner joint overlaps by `thickness`, so the two
-strokes look like one continuous line.
+- `curve` and `hang` give the points. `slack(length)` is the depth of a free
+  cord between two beads. `cordLayers` gives the strokes, back to front:
+  shadow, body, dark edges, strands, gloss.
+- `Cord` (`src/components/Cord.js`) draws points in one `Svg`. It takes no
+  room in the layout.
+- `ThreadLine` is a piece of the cord in a box: straight in a bead (`sag` 0),
+  loose between two beads, or vertical in the stacked view.
+- `ThreadCap` is a loose tail. It falls and ends in a few fibers.
+
+In a chain, the knots (`JointDot`) are over the cord and under the bead, at its two holes.
+They hide the ends of the loose pieces, and the bead hides their inner edge.
 
 ## `BeadComposer` live-save semantics
 
 `src/components/BeadComposer.js` is the modal sheet where the user selects the
-four attributes. It does **not** wait for "Done" to commit. Every state change
-calls `onSave` immediately. The debounced autosave of the parent then persists
-the change a short time later. The "Done" button only closes the sheet.
+four attributes. It does **not** wait for "Done" to commit. Every choice goes
+through `change(facets)`, which calls `onSave` immediately. The debounced
+autosave of the parent then persists the change a short time later. The "Done"
+button only closes the sheet.
 
-Two refs make this safe:
+**No choice, no bead.** Only `change` commits. The values that fill the form
+when the sheet opens (the default bead, and the first letter of the title as
+its glyph) are never committed. Do not commit from an effect on the state of
+the form: such an effect saved a round bead on a titled note when the user
+only opened and closed the sheet. Until the first choice, the preview is pale
+and no attribute shows as selected.
 
-- **`onSaveRef`** (`BeadComposer.js:41-42`): holds the latest `onSave` prop.
-  The parent usually passes a new arrow function on every render. Without the
-  ref, each parent render would run the live-commit effect again. The effect
-  reads `onSave` from the ref, so the dependencies of the effect do not
-  include `onSave`.
-
-- **`justOpenedRef`** (`BeadComposer.js:38, 46-54, 59-67`): set to `true` on
-  every open and consumed on the *next* run of the live-commit effect. The
-  four calls `setShape` / `setPattern` / `setMood` / `setGlyph` fill the form
-  from `initial`. Without the ref, these calls would start the live-commit
-  again and save the same bead that the user opened to edit. This is the same
-  method as the `skipNextSaveRef` of the editor.
-
-The "Done" handler calls `onSave` one more time and closes the sheet. This
-call is defensive, because the live-commit has almost certainly run already.
-The code comment explains why the handler does *not* use `slice` to truncate
-the glyph: a slice by code unit corrupts multi-codepoint emoji and ZWJ
-sequences. The `maxLength={8}` of the TextInput already limits the input.
+Do not use `slice` to truncate the glyph: a slice by code unit corrupts
+multi-codepoint emoji and ZWJ sequences. The `maxLength={8}` of the TextInput
+already limits the input.
 
 ### Three faces, one sheet (v0.36.0)
 
@@ -258,9 +248,8 @@ sequences. The `maxLength={8}` of the TextInput already limits the input.
 
   - A search box shows only above `SEARCH_THRESHOLD = 8`. Below that number,
     the user scans the grid faster than a filter (the UI-minimalism rule).
-  - A tap on a chip **pre-fills, never stamps** (`pickPreset`). It sets
-    `hasPicked` and sends the four facets through the normal setters. The
-    existing live-commit effect then persists the bead a short time later.
+  - A tap on a chip **pre-fills, never stamps** (`pickPreset`). It sends the
+    four facets through `change`, which commits the bead.
   - The sheet **stays collapsed**. It does not expand automatically. The
     64 px preview and the selected chip with its primary border confirm the
     choice.
@@ -299,9 +288,9 @@ sequences. The `maxLength={8}` of the TextInput already limits the input.
   is no list to collapse to.
 - **Reshape** (long-press a chip → *Reshape across history…*). It renames or
   reshapes the saved bead *globally*, or both (`reshapeBeadAcrossHistory`). A
-  third ref, **`reshapeRef`**, is set to `true` *synchronously before* the
-  setters that load the preset into the form. The live-commit effect returns
-  early when the ref is set. Thus none of these edits go onto the entry in the
+  ref, **`reshapeRef`**, is set to `true` *synchronously before* the
+  setters that load the preset into the form. `change` does not commit when
+  the ref is set. Thus none of these edits go onto the entry in the
   editor. The counted confirm offers Future-only (default) or "Also rewrite N"
   (destructive). The entry in the editor can match the old tuple when the user
   rewrites the past. In that case the handler calls `onSave(to)` again. Thus

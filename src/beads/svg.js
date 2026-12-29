@@ -17,6 +17,8 @@
 // export path and is unit-testable in isolation.
 
 import { MOOD_BY_KEY, GLASS_GATE } from './types';
+import { drawnShape, getArt, isPendantArt } from './art';
+import { cordLayers, hang, slack } from './cord';
 
 // Monotonic id seed. Per export run the call order is deterministic, so
 // re-exporting the same thread yields the same ids (Org reproducible
@@ -46,6 +48,12 @@ function norm(v) {
   return String(v ?? '').trim().toLowerCase();
 }
 
+// The shape to draw. A collected bead ('vk:…') keeps its shape only while its
+// image is in the registry; if not, it is drawn as its replacement shape.
+function shapeOf(bead) {
+  return drawnShape(norm(bead && bead.shape) || 'round');
+}
+
 function moodColors(mood) {
   const m = MOOD_BY_KEY[norm(mood)] || MOOD_BY_KEY.slate;
   return { fill: m.color, text: m.text };
@@ -54,7 +62,7 @@ function moodColors(mood) {
 // Outer box per shape: width varies, height is always `size`
 // (BeadView.sizeOf). Connectors/centering rely on this.
 export function beadOuterWidth(shape, size) {
-  switch (shape) {
+  switch (drawnShape(shape)) {
     case 'oval':
       return size * 1.4;
     case 'bar':
@@ -356,12 +364,52 @@ function glossyLayers(shape, bw, size, fill, geo, idSeed) {
   );
 }
 
+// The image of a collected bead, in a (size × size) box. `xlink:href` alone:
+// all viewers read it, old ones included, and a second `href` would hold the
+// full image again. The namespace is declared here so that the root elements
+// do not change. `artIds` (a Map, chains only) makes the next beads with the same
+// image refer to the first one: a chain of 60 equal beads holds one image.
+function artMarkup(uri, shape, size, id, artIds) {
+  const xlink = 'xmlns:xlink="http://www.w3.org/1999/xlink"';
+  const first = artIds?.get(shape);
+  if (first) return `<use ${xlink} xlink:href="#${first}"/>`;
+  artIds?.set(shape, id);
+  return (
+    `<image ${xlink} id="${id}" x="0" y="0" width="${n(size)}" height="${n(size)}" ` +
+    `preserveAspectRatio="xMidYMid meet" xlink:href="${xmlEscape(uri)}"/>`
+  );
+}
+
+// The clear part at each side of the image of an imported bead.
+function marginOf(bead, size) {
+  const art = getArt(shapeOf(bead));
+  return art?.hole && !isPendantArt(art) ? (1 - art.hole[0]) * size : 0;
+}
+
+// The same cord as components/Cord.js.
+function cordMarkup(points, width, color) {
+  return cordLayers(points, width, color)
+    .map(
+      (l) =>
+        `<path d="${l.d}" fill="none" stroke="${xmlEscape(l.color)}" stroke-width="${n(l.width)}" ` +
+        `stroke-opacity="${l.opacity}" stroke-linecap="round" stroke-linejoin="round"/>`
+    )
+    .join('');
+}
+
 // One bead as an inner `<g>` laid out in a (bw × size) box. `idSeed`
 // keys its private clipPath. Pattern color = the mood's contrast text
 // color (same as BeadView).
 function beadGroup(bead, size, idSeed, opts = {}) {
   const b = bead || {};
-  const shape = norm(b.shape) || 'round';
+  const shape = shapeOf(b);
+  const art = getArt(shape);
+  if (art) {
+    const markup = artMarkup(art.uri, shape, size, idSeed, opts.artIds);
+    if (!opts.onCord || !isPendantArt(art)) return markup;
+    // The hole of a pendant goes on the cord, at mid-height.
+    return `<g transform="translate(0 ${n((0.5 - art.hole[1]) * size)})">${markup}</g>`;
+  }
   const { fill, text } = moodColors(b.mood);
   const glossy = opts.glossy != null ? opts.glossy : size >= GLASS_GATE;
   const bw = beadOuterWidth(shape, size);
@@ -408,7 +456,7 @@ function beadGroup(bead, size, idSeed, opts = {}) {
 // an Org inline image) without distortion.
 export function renderBeadSvg(bead, opts = {}) {
   const S = opts.size || 256;
-  const shape = norm(bead && bead.shape) || 'round';
+  const shape = shapeOf(bead);
   const bw = beadOuterWidth(shape, S);
   const scale = bw > S ? S / bw : 1;
   const tx = (S - bw * scale) / 2;
@@ -428,7 +476,7 @@ export function renderBeadSvg(bead, opts = {}) {
 // size gate is already passed). `omitGlyph` so BeadView keeps its RN glyph.
 export function renderBeadSvgNatural(bead, opts = {}) {
   const size = opts.size || 40;
-  const shape = norm(bead && bead.shape) || 'round';
+  const shape = shapeOf(bead);
   const bw = beadOuterWidth(shape, size);
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(bw)} ${n(size)}" ` +
@@ -453,7 +501,7 @@ export function renderCastSvg(bead, opts = {}) {
   const pad = opts.pad != null ? opts.pad : size * 0.4;
   const dx = opts.dx != null ? opts.dx : size * 0.13;
   const dy = opts.dy != null ? opts.dy : size * 0.17;
-  const shape = norm(bead && bead.shape) || 'round';
+  const shape = shapeOf(bead);
   const bw = beadOuterWidth(shape, size);
   const geo = silhouette(shape, bw, size);
   const W = bw + pad * 2;
@@ -503,7 +551,7 @@ export function renderChainSvg(beads, opts = {}) {
   }
   let x = pad;
   const placed = list.map((bead) => {
-    const w = beadOuterWidth(norm(bead && bead.shape) || 'round', size);
+    const w = beadOuterWidth(shapeOf(bead), size);
     const at = x;
     x += w + gap;
     return { bead, at, w };
@@ -512,14 +560,24 @@ export function renderChainSvg(beads, opts = {}) {
   const totalW = last.at + last.w + pad;
   const totalH = size + pad * 2;
   const cy = totalH / 2;
-  const connector =
-    `<line x1="${n(pad)}" y1="${n(cy)}" x2="${n(totalW - pad)}" y2="${n(cy)}" ` +
-    `stroke="${thread}" stroke-width="${n(Math.max(1.5, size * 0.04))}"/>`;
+  const artIds = new Map();
+  const width = Math.max(2, size * 0.075);
+  // Straight in a bead, and a little loose between two beads.
+  const connector = cordMarkup(
+    placed.flatMap(({ bead, at, w }, i) => {
+      const next = placed[i + 1];
+      const end = at + w - marginOf(bead, size);
+      const start = next && next.at + marginOf(next.bead, size);
+      return [[at, cy], ...(next ? hang(end, start, cy, slack(start - end) * 2) : [[at + w, cy]])];
+    }),
+    width,
+    thread
+  );
   const items = placed
     .map(
       (p) =>
         `<g transform="translate(${n(p.at)} ${n(pad)})">` +
-        beadGroup(p.bead, size, nextId()) +
+        beadGroup(p.bead, size, nextId(), { artIds, onCord: true }) +
         `</g>`
     )
     .join('');

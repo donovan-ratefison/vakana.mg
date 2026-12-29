@@ -5,7 +5,7 @@ exports[`emitOrgDocument auto-day thread renders as an org-datetree 1`] = `
 #+FILETAGS: :vakana:
 #+STARTUP: showeverything inlineimages
 #+TODO: | DONE
-#+VAKANA_SCHEMA: 3
+#+VAKANA_SCHEMA: 4
 #+VAKANA_THREAD_ID: 7
 #+VAKANA_THREAD_KIND: auto_day
 #+VAKANA_ANCHOR_KIND: day

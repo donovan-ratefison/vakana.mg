@@ -510,6 +510,7 @@ The PNG card is 1080×1350 portrait with a fixed warm palette. It contains the b
 - **Loosen the lens**: Apply a saved bead as a filter, then remove its pattern facet. The filter changes from the exact bead to the full family. The preset starts the search and does not limit it.
 - **Query becomes a chapter**: Filter the list by a saved bead and use *Select all → thread*. A practice spread across months becomes one curated chain.
 - **Glyph as private cipher**: The glyph is the one place where you name the bead. A saved bead with `☾` lets you filter "night thoughts" by a mark that only you understand.
+- **Borrow a word from tradition**: Import a lot of *vakana* from Vakana Studio, read the meaning of each bead, and select one for a note that needs it. The page of the bead then shows each note where you used it.
 - **One vocabulary, two people**: Keep the same shape and mood for "hard talk" on the threads of Mom and Dad, but use different glyphs (`M` / `D`). The filter in the Filters sheet finds all hard talks, and the glyph shows the person.
 
 ## 🌿 The draft's own chain: edit history

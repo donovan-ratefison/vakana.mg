@@ -28,11 +28,38 @@ const WEB_REPLACEMENTS = {
   '@react-native-community/datetimepicker': 'dateTimePicker.js',
 };
 
+// `npm run go` only: Expo Go has reanimated 4 and the New Architecture, and it
+// has no zip module. The modules that need them resolve to a replacement in
+// src/go/ (docs/architecture/overview.md, Expo Go).
+const EXPO_GO = process.env.VAKANA_EXPO_GO === '1';
+const GO_REPLACEMENTS = {
+  'react-native-keyboard-controller': 'keyboardController.js',
+  'react-native-zip-archive': 'zipArchive.js',
+  'react-native-reanimated': 'reanimated.js',
+};
+if (EXPO_GO) config.cacheVersion = `${config.cacheVersion || ''}-expo-go`;
+
+// All platforms: the list stays in use beside the detail pane
+// (src/navigation/CardA11yWrapper.js).
+const CARD_WRAPPER = path.join(__dirname, 'src/navigation/CardA11yWrapper.js');
+
 config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (
+    /^\.\/CardA11yWrapper(\.js)?$/.test(moduleName) &&
+    context.originModulePath.replace(/\\/g, '/').includes('/@react-navigation/stack/')
+  ) {
+    return { type: 'sourceFile', filePath: CARD_WRAPPER };
+  }
   if (platform === 'web' && WEB_REPLACEMENTS[moduleName]) {
     return {
       type: 'sourceFile',
       filePath: path.join(__dirname, 'src/web', WEB_REPLACEMENTS[moduleName]),
+    };
+  }
+  if (EXPO_GO && platform !== 'web' && GO_REPLACEMENTS[moduleName]) {
+    return {
+      type: 'sourceFile',
+      filePath: path.join(__dirname, 'src/go', GO_REPLACEMENTS[moduleName]),
     };
   }
   return context.resolveRequest(context, moduleName, platform);

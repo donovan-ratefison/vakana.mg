@@ -293,12 +293,12 @@ the case where the save returned early (for example, nothing to save).
 ### 12. `BeadComposer` does live-commit, not Save-on-Done
 
 The composer modal stays open while the user selects attributes. Each change calls
-`onSave({...})` immediately (`BeadComposer.js:59-67`). The `onSave` callback of the
+`onSave({...})` immediately (`change` in `BeadComposer.js`). The `onSave` callback of the
 editor only does `setBead(payload); dirtyRef.current = true;`
 (`EntryEditorScreen.js:545-550`). The usual autosave path of the editor saves the
-bead. The "Done" button only closes the sheet (`BeadComposer.js:72-79`). See
-`beads-and-threads.md` for the `justOpenedRef` / `onSaveRef` logic inside
-`BeadComposer`.
+bead. The "Done" button only closes the sheet. If the user
+chooses nothing, `onSave` is not called and the note gets no bead. See
+`beads-and-threads.md`.
 
 ### 13. The save-state readout is derived, never asserted
 
@@ -367,7 +367,10 @@ Thus a screen reader announces the state change.
 - A tap retries through `persistThreadFields` with the live values.
 - The next debounce retries.
 
-That screen has no leave-guard and no unmount flush, so it has no alert path.
+That screen has no leave-guard. It writes the pending text
+(`pendingFieldsRef`) on blur and on unmount, because the list of a wide layout
+can replace the screen before the debounce ends. A write that fails after the
+unmount shows a *Discard / Retry* alert, as in the editor.
 
 ### 14. The undo/redo history layer (S15) rides beside autosave, never inside it
 

@@ -455,6 +455,55 @@ async function ensureSeededColumns(database) {
   }
 }
 
+// The Collection (docs/architecture/bead-collection.md): beads imported from
+// `.vakana` files. The image is in the row, so a backup carries it. The bead
+// columns of entries, thread_beads and bead_presets hold 'vk:' || id with no
+// foreign key: services/beadCollection.js keeps a row while one of them uses
+// it. Exported for the tests of that service.
+export const COLLECTION_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS bead_lots (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    imported_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS collected_beads (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    variant TEXT NOT NULL DEFAULT '',
+    literal TEXT NOT NULL DEFAULT '',
+    meaning TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    usage TEXT NOT NULL DEFAULT '',
+    themes TEXT NOT NULL DEFAULT '[]',
+    vintana TEXT NOT NULL DEFAULT '[]',
+    fady TEXT NOT NULL DEFAULT '[]',
+    image TEXT NOT NULL,
+    hole TEXT NOT NULL DEFAULT '',
+    fallback_shape TEXT NOT NULL,
+    fallback_pattern TEXT NOT NULL,
+    fallback_mood TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS bead_lot_items (
+    lot_id TEXT NOT NULL,
+    bead_id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    PRIMARY KEY (lot_id, bead_id),
+    FOREIGN KEY (lot_id) REFERENCES bead_lots(id) ON DELETE CASCADE,
+    FOREIGN KEY (bead_id) REFERENCES collected_beads(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS idx_bead_lot_items_bead ON bead_lot_items(bead_id);
+`;
+
+// For a journal that has the first version of the Collection tables.
+async function ensureHoleColumn(database) {
+  const cols = await database.getAllAsync('PRAGMA table_info(collected_beads)');
+  if (cols.some((c) => c.name === 'hole')) return;
+  await database.execAsync("ALTER TABLE collected_beads ADD COLUMN hole TEXT NOT NULL DEFAULT ''");
+}
+
 export async function initDatabase() {
   let filename = DEFAULT_DB_FILENAME;
   try {
@@ -671,6 +720,8 @@ export async function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_import_ledger_hash
       ON import_ledger(hash);
   `);
+  await db.execAsync(COLLECTION_SCHEMA);
+  await ensureHoleColumn(db);
 
   await ensureBeadColumns(db);
   await ensureHighlightColumn(db);
@@ -685,6 +736,11 @@ export async function initDatabase() {
   await ensureThreadCollections(db);
   await ensureThreadCollectionLinks(db);
   await ensureSeededColumns(db);
+  // Never blocks the journal: without the images, a collected bead shows as
+  // its replacement bead. Required here because that service imports this file.
+  await require('../services/beadCollection')
+    .loadBeadArt(db)
+    .catch((e) => warn('db.loadBeadArt', e));
 
   return db;
 }

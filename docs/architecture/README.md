@@ -49,7 +49,11 @@ where to look in the source.
    snapshot) in `thread_beads`. It explains the difference between
    *add-to-thread* and *link-a-thread*, which users frequently confuse.
 
-6. **`reminders.md`**: `scheduled_prompts`, the in-calendar UX, the persistent
+6. **`bead-collection.md`**: the beads imported from `.vakana` files: the file
+   format, the `vk:` shape, the image registry and the three tables. Read it
+   before you add a component or an export that draws a bead.
+
+7. **`reminders.md`**: `scheduled_prompts`, the in-calendar UX, the persistent
    banner with its precise `setTimeout`, and the acknowledge-on-content-fill
    flow. It also explains why defensive code wraps `expo-notifications` (Expo
    Go SDK 53+ on Android).

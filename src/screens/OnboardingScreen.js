@@ -82,6 +82,11 @@ function todayPendant() {
 }
 
 const SLIDE_COUNT = 6;
+
+// On a tablet or a computer, the slides are in a frame in the middle of the
+// window, enlarged a little. A phone uses its full window.
+const FRAME_WIDTH = 440;
+const FRAME_HEIGHT = 600;
 const DAY_PAGE = 4;
 const OWN_PAGE = 5;
 
@@ -89,10 +94,23 @@ export default function OnboardingScreen({ navigation, onDone }) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  // The measured size: in a wide window, the screen can be a pane.
+  const windowSize = useWindowDimensions();
+  const [measured, setMeasured] = useState(null);
+  const { width: fullWidth, height: fullHeight } = measured || windowSize;
+  const room = fullHeight - insets.top - insets.bottom;
+  const framed = fullWidth >= 700 && room >= FRAME_HEIGHT;
+  const width = framed ? FRAME_WIDTH : fullWidth;
 
   const scrollRef = useRef(null);
   const [page, setPage] = useState(0);
+  const pageRef = useRef(0);
+  pageRef.current = page;
+
+  // A new width moves the slides: stay on the same one.
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ x: pageRef.current * width, animated: false });
+  }, [width]);
 
   // ---- slide 4 (day thread) animation state ----
   // chain rows: bead / link / bead / link / bead / joint
@@ -194,13 +212,13 @@ export default function OnboardingScreen({ navigation, onDone }) {
     [width]
   );
 
-  const onScrollEnd = useCallback(
-    (e) => {
-      const i = Math.round(e.nativeEvent.contentOffset.x / width);
-      setPage(Math.max(0, Math.min(SLIDE_COUNT - 1, i)));
-    },
-    [width]
-  );
+  // Not onMomentumScrollEnd: react-native-web never calls it.
+  const onScroll = (e) => {
+    const { contentOffset, layoutMeasurement } = e.nativeEvent;
+    if (!layoutMeasurement.width) return;
+    const i = Math.round(contentOffset.x / layoutMeasurement.width);
+    setPage(Math.max(0, Math.min(SLIDE_COUNT - 1, i)));
+  };
 
   const onBeadLayout = (index) => (e) => {
     const { y, height } = e.nativeEvent.layout;
@@ -260,13 +278,27 @@ export default function OnboardingScreen({ navigation, onDone }) {
   const stepLabel = (n) => `STEP ${n} · 5`;
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
+    <View
+      style={[styles.container, { paddingTop: insets.top }]}
+      onLayout={(e) => {
+        const { width: w, height: h } = e.nativeEvent.layout;
+        setMeasured({ width: w, height: h });
+      }}
+    >
+      <View
+        style={
+          framed
+            ? [styles.frame, { transform: [{ scale: Math.min(1.3, room / FRAME_HEIGHT) }] }]
+            : styles.full
+        }
+      >
       <ScrollView
         ref={scrollRef}
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={onScrollEnd}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         bounces={false}
       >
         {/* 0 · Welcome */}
@@ -279,7 +311,7 @@ export default function OnboardingScreen({ navigation, onDone }) {
               resizeMode="contain"
             />
             <Text style={styles.body}>
-              The Malagasy Knowledge{'\n'}Management System,{'\n'}on your phone.
+              The Malagasy Knowledge{'\n'}Management System,{'\n'}on your own device.
             </Text>
           </View>
         </View>
@@ -441,7 +473,7 @@ export default function OnboardingScreen({ navigation, onDone }) {
       </ScrollView>
 
       <TouchableOpacity
-        style={[styles.skip, { top: insets.top + 10 }]}
+        style={styles.skip}
         onPress={() => (page === SLIDE_COUNT - 1 ? finish() : goTo(SLIDE_COUNT - 1))}
         accessibilityRole="button"
         accessibilityLabel="Skip intro"
@@ -449,7 +481,7 @@ export default function OnboardingScreen({ navigation, onDone }) {
         <Text style={styles.skipText}>Skip</Text>
       </TouchableOpacity>
 
-      <View style={[styles.dots, { bottom: Math.max(insets.bottom, 14) + 8 }]}>
+      <View style={[styles.dots, { bottom: (framed ? 14 : Math.max(insets.bottom, 14)) + 8 }]}>
         {Array.from({ length: SLIDE_COUNT }, (_, i) => (
           <TouchableOpacity
             key={i}
@@ -460,6 +492,7 @@ export default function OnboardingScreen({ navigation, onDone }) {
           />
         ))}
       </View>
+      </View>
     </View>
   );
 }
@@ -469,6 +502,13 @@ const makeStyles = (colors) =>
     container: {
       flex: 1,
       backgroundColor: colors.background,
+    },
+    full: { flex: 1 },
+    frame: {
+      width: FRAME_WIDTH,
+      height: FRAME_HEIGHT,
+      marginVertical: 'auto',
+      alignSelf: 'center',
     },
     slide: {
       flex: 1,
@@ -624,6 +664,7 @@ const makeStyles = (colors) =>
     },
     skip: {
       position: 'absolute',
+      top: 10,
       right: 18,
       paddingVertical: 6,
       paddingHorizontal: 10,
