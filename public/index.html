@@ -53,6 +53,10 @@
       :focus-visible {
         outline-offset: -2px;
       }
+      /* The area around a sheet takes the focus first: a frame around it is noise. */
+      [role="dialog"] [aria-label="Close"]:focus-visible {
+        outline: none;
+      }
       /* A tint on each control under the mouse, for the light and the dark themes. The areas around a sheet are controls too: they get no tint. */
       @media (hover: hover) {
         [tabindex="0"]:hover:not([role="dialog"] :has([tabindex="0"]), [role="dialog"] [aria-label="Close"]) {
