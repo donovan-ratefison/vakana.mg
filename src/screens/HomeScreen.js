@@ -2422,8 +2422,7 @@ export default function HomeScreen({ navigation, route }) {
       {/* The list. On a tablet, the detail pane covers it. */}
       <View
         style={[
-          styles.listPane,
-          wide && [styles.listPaneWide, { width: layout.listWidth }],
+          wide ? [styles.listPaneWide, { width: layout.listWidth }] : styles.listPane,
           layout.kind === 'desktop' && styles.listPaneBorder,
           listCovered && styles.listPaneCovered,
         ]}
@@ -4372,7 +4371,8 @@ const makeStyles = (colors) =>
     container: { flex: 1, backgroundColor: colors.background },
     containerWide: { flexDirection: 'row' },
     listPane: { flex: 1 },
-    listPaneWide: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', overflow: 'hidden' },
+    // Not together with `flex: 1`: on Android and iOS the pane then has no width.
+    listPaneWide: { flexShrink: 0, overflow: 'hidden' },
     listPaneBorder: {
       borderRightWidth: StyleSheet.hairlineWidth,
       borderRightColor: colors.border,

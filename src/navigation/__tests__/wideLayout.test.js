@@ -1,7 +1,7 @@
 import fs from 'fs';
 import React from 'react';
 import 'react-native-gesture-handler/jestSetup';
-import { Alert, Dimensions, Text, TextInput } from 'react-native';
+import { Alert, Dimensions, StyleSheet, Text, TextInput, View } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AppNavigator, { navigationRef } from '../AppNavigator';
@@ -195,4 +195,15 @@ test('an unsaved thread form asks before the list replaces it', async () => {
   await act(async () => ask.mock.calls[0][2][1].onPress());
   expect(names()).toEqual(['Home', 'EntryEditor']);
   ask.mockRestore();
+});
+
+// Yoga (Android, iOS) gives a base width of 0 to a view with `flex: 1`, also
+// when it has a width. The browser does not, so only this test sees the fault.
+test.each([[800, 724], [1440, 420]])('at %i px, the list pane has its own width of %i px', async (width, pane) => {
+  await mount(width);
+  const styles = tree.root.findAllByType(View).map((v) => StyleSheet.flatten(v.props.style) || {});
+  const [list] = styles.filter((style) => style.width === pane);
+  expect(list).toBeDefined();
+  expect(list.flex).toBeUndefined();
+  expect(list.flexBasis).toBeUndefined();
 });
