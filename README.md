@@ -29,6 +29,7 @@ https://github.com/user-attachments/assets/b6d82fcf-026f-4adf-99c7-72fe43b7e5c0
   - ***Vakana***: entries, grouped by day.
   - ***Tetiandro***: one month at a time, with the bead and the reminders of each day.
   - ***Tohivakana***: threads.
+- You can also make your own 3D beads in [Vakana Studio](https://studio.vakana.mg) and import them in the **Collection**.
 - You can filter entries by shape, mood, pattern and glyph.
 - Entries and threads take comments, and a comment can carry a reminder.
 - A thread exports to **Org**, **Markdown**, **HTML**, **PDF** or a **slide deck**. Exports go *one way*; nothing syncs back.
@@ -48,7 +49,7 @@ npm run android    # run on a connected device or emulator
 npm test           # unit tests
 ```
 
-Expo SDK 54, React Native 0.81, plain JavaScript. Scheduled notifications need a development build (`npx expo run:android`); Expo Go on Android does not deliver them. The iOS and web targets were never built or tested.
+Expo SDK 54, React Native 0.81, plain JavaScript. Scheduled notifications need a development build (`npx expo run:android`); Expo Go on Android does not deliver them. The web version runs in the browser on a phone, a tablet or a computer (`npm run web:build`). The iOS target was never built or tested.
 
 ## Documentation
 
